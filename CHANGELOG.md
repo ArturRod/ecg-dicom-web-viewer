@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 s.
+## [2.2.1](https://github.com/ArturRod/ecg-dicom-web-viewer) (2026-12-28)
+
+**Note:** Credits of the projects this library is based on. The library does not change.
+
+Add THIRD-PARTY-NOTICES.md with the license of dcmjs-ecg, it is also included in the NPM package.
+Add the credits to the README.
+
 ## [2.2.0](https://github.com/ArturRod/ecg-dicom-web-viewer) (2026-12-28)
 
 **Note:** Configuration panel, calibration pulse, time bar and measure tool. The public API does not change.

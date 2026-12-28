@@ -221,4 +221,13 @@ To try it, open `example/index.html` in the browser and select `example/test_ecg
 
 `npm publish` runs the tests and the build before publishing. The tests measure the coordinates that are drawn: 60 px per mV and 150 px per second in all the leads, II = I + III, and 69 BPM in the example file.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute. License: [MIT](LICENSE).
+See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute.
+
+---
+
+# Credits and license
+
+- [dcmjs-ecg](https://github.com/PantelisGeorgiadis/dcmjs-ecg) by Pantelis Georgiadis (MIT): the reading of the file is an adaptation of this project. Its license is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+- [dcm-waveform](https://github.com/jap1968/dcm-waveform) by Jose Antonio Perez: the first version of this library was based on it, and the example file `example/test_ecg.dcm` comes from there.
+
+License: [MIT](LICENSE).
