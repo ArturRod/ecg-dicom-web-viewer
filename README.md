@@ -38,6 +38,7 @@ src/
   viewer/Style.css          Styles of the view
 example/                    Page to try the library, with a test file
 test/                       Automatic tests
+.github/workflows/          Tests and security analysis on GitHub
 .webpack/                   Build configuration
 ```
 
@@ -69,6 +70,8 @@ The samples must be signed 16 bit integers (`SS`), with 8, 12, 16 or 24 bits sto
 ```bash
 npm install --save ecg-dicom-web-viewer
 ```
+
+The types of TypeScript are included.
 
 ---
 
@@ -205,6 +208,7 @@ Scale, where 1 small square of the grid = 1 mm = 6 px of the canvas (the size of
 
 - The file is processed in the browser, the library does not send it anywhere.
 - The data of the file and the ids of the view are sanitized with [DOMPurify](https://www.npmjs.com/package/dompurify) to prevent XSS attacks.
+- To report a vulnerability see [SECURITY.md](SECURITY.md).
 - DICOM files contain patient data. Do not attach real files to the issues of GitHub, anonymize them first.
 
 ---
@@ -214,14 +218,14 @@ Scale, where 1 small square of the grid = 1 mm = 6 px of the canvas (the size of
 ```bash
 npm ci          # Install the packages
 npm test        # Check the scale, the options, the tools and the reading of the signal
-npm run build   # Create dist/index.umd.js and example/index.umd.js
+npm run build   # Create dist/index.umd.js, dist/types and example/index.umd.js
 ```
 
 To try it, open `example/index.html` in the browser and select `example/test_ecg.dcm`.
 
 `npm publish` runs the tests and the build before publishing. The tests measure the coordinates that are drawn: 60 px per mV and 150 px per second in all the leads, II = I + III, and 69 BPM in the example file.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute.
+The tests also run on GitHub with each push and pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute.
 
 ---
 

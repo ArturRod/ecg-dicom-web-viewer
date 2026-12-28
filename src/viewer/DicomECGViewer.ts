@@ -3,7 +3,9 @@ import { KEY_UNIT_INFO, SOP_CLASS_UIDS } from '../constants/Constants';
 import DrawECGCanvas from '../draw/DrawECGCanvas';
 import ReadECG from '../utils/ReadECG'; //Development
 import ConfigPanel from './ConfigPanel';
-import './Style.css';
+
+declare const require: any; //Resolved by webpack.
+require('./Style.css'); //With import, the types of the package would look for this file.
 
 /**
  * Principal Class to render ECG viewer.
@@ -18,7 +20,7 @@ class DicomECGViewer {
    * @param {*} idView Draw ID View.
    * @param {*} nameView Identifier of the view you want to put, in case you have several views, default 0.
    */
-  constructor(dataDICOMarrayBuffer: ArrayBuffer, idView: string, nameView: '0') {
+  constructor(dataDICOMarrayBuffer: ArrayBuffer, idView: string, nameView: string) {
     this.dataDICOMarrayBuffer = dataDICOMarrayBuffer;
     //Sanitize string for posivility attacks XSS:
     this.idView = DOMPurify.sanitize(idView);

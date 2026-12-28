@@ -7,6 +7,8 @@ assignees: ''
 
 ---
 
+> Do not attach files or screenshots with data of real patients, anonymize them first.
+
 **Describe the bug**
 A clear and concise description of what the bug is.
 
@@ -33,6 +35,10 @@ If applicable, add screenshots to help explain your problem.
  - OS: [e.g. iOS8.1]
  - Browser [e.g. stock browser, safari]
  - Version [e.g. 22]
+
+**Library**
+ - Version of ecg-dicom-web-viewer:
+ - Message shown in the view, if there is one:
 
 **Additional context**
 Add any other context about the problem here.

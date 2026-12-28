@@ -1,18 +1,19 @@
 {
   "name": "ecg-dicom-web-viewer",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "author": "Arturo Rodrigo (https://github.com/ArturRod)",
   "license": "MIT",
-  "description": "Together with the cornerstone library, this project allows reading and drawing ECGs from a dcm in web version.",
+  "description": "Viewer of DICOM ECG files for the browser. Draws the 12 leads on a canvas with an exact scale, a time bar and a tool to measure.",
   "main": "dist/index.umd.js",
-  "module": "src/index.ts",
+  "types": "dist/types/index.d.ts",
   "engines": {
     "node": ">=10",
     "npm": ">=6",
     "yarn": ">=1.16.0"
   },
   "scripts": {
-    "build": "webpack --config ./.webpack/webpack.config.js",
+    "build": "webpack --config ./.webpack/webpack.config.js && npm run types",
+    "types": "tsc -p . --rootDir ./src --outDir ./dist/types --declaration --emitDeclarationOnly --sourceMap false",
     "dev": "webpack --config ./.webpack/webpack.dev.js",
     "test": "node --test test/scale.test.js test/options.test.js test/config.test.js",
     "prepublishOnly": "npm test && npm run build"
@@ -25,7 +26,11 @@
     "DICOM",
     "ECG",
     "MEDICAL",
-    "DCMJS"
+    "DCMJS",
+    "EKG",
+    "ELECTROCARDIOGRAM",
+    "WAVEFORM",
+    "VIEWER"
   ],
   "bugs": {
     "url": "https://github.com/ArturRod/ecg-dicom-web-viewer/issues"

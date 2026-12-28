@@ -9,6 +9,35 @@ const RenderingDefaults = {
   DefaultAmplitude: 10.0 //10mm/mV
 };
 
+//Lead of the waveform, signal, min and max are in mV:
+export interface Lead {
+  source: string; //Name of the lead: I, II, V1...
+  signal: number[];
+  min: number;
+  max: number;
+  channel: number; //Position in channelDefinitionSequence.
+  calibrated: boolean; //False if the file has no sensitivity in uV or mV, the height cannot be measured.
+}
+
+export interface Waveform {
+  leads: Lead[];
+  min: number;
+  max: number;
+  minMax: number;
+  channelDefinitionSequence: any[];
+  waveformData: any;
+  channels: number;
+  samples: number;
+  samplingFrequency: number; //Hz
+  duration: number; //Seconds
+}
+
+export interface WaveformInfo {
+  key: string;
+  value: any;
+  unit: string;
+}
+
 /**
  * ReadECG.
  * --> https://dicom.nema.org/medical/dicom/current/output/html/part16.html
@@ -142,7 +171,7 @@ class DicomEcg {
    * @method
    * @returns {Waveform} DICOM Waveform.
    */
-  getWaveform() {
+  getWaveform(): Waveform {
     // Extract waveform
     const waveform = this._extractWaveform();
     return waveform;
@@ -153,7 +182,7 @@ class DicomEcg {
    * @method
    * @returns {WaveformInfo} DICOM Waveform.
    */
-  getInfo() {
+  getInfo(): WaveformInfo[] {
     const waveform = this.getWaveform();
     // Extract waveform info
     const info = this._extractInformation(waveform);
@@ -422,7 +451,7 @@ class DicomEcg {
    * @throws Error if WaveformSequence is empty and sample interpretation
    * or bits allocated values are not supported.
    */
-  _extractWaveform() {
+  _extractWaveform(): Waveform {
     const waveformSequence = this.getElement('WaveformSequence');
     if (waveformSequence === undefined || !Array.isArray(waveformSequence) || waveformSequence.length === 0) {
       throw new Error('WaveformSequence is empty');
@@ -443,7 +472,7 @@ class DicomEcg {
     if (waveformSequenceItem.WaveformBitsAllocated !== 16) {
       throw new Error(`Waveform bits allocated is not supported [${waveformSequenceItem.WaveformBitsAllocated}]`);
     }
-    const waveform = {
+    const waveform: any = {
       leads: '',
       minMax: 0,
       channelDefinitionSequence: waveformSequenceItem.ChannelDefinitionSequence,

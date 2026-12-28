@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 s.
+## [2.2.2](https://github.com/ArturRod/ecg-dicom-web-viewer) (2026-12-28)
+
+**Note:** Types of TypeScript and maintenance of the project. The view does not change.
+
+Package:
+The types of TypeScript are included. The identifier of the view accepts any text, the type only allowed '0'.
+Remove the module field of package.json, it pointed to a file that is not in the package.
+Update the description and the keywords.
+Remove a repeated class in SOP_CLASS_UIDS. Cardiac Electrophysiology is still not supported.
+
+Project:
+The tests and the build run on GitHub with each push and pull request.
+Add SECURITY.md and update CONTRIBUTING.md and the bug report.
+
 ## [2.2.1](https://github.com/ArturRod/ecg-dicom-web-viewer) (2026-12-28)
 
 **Note:** Credits of the projects this library is based on. The library does not change.
