@@ -3,6 +3,11 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 s.
+## [2.1.6](https://github.com/ArturRod/ecg-dicom-web-viewer) (2026-12-28)
+
+**Note:** Version 2.1.5 was published to NPM without the dist folder, so it cannot be imported. This version contains the same code as 2.1.5, with the library included. Use 2.1.6 instead of 2.1.5.
+npm publish now runs the tests and builds the library before publishing (prepublishOnly).
+
 ## [2.1.5](https://github.com/ArturRod/ecg-dicom-web-viewer) (2026-12-28)
 
 **Note:** IMPORTANT - Fix the drawing scale. All previous versions drew the amplitude and the time with a wrong scale. Do not take measurements on ECGs drawn with versions earlier than 2.1.5.

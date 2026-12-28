@@ -173,6 +173,6 @@ npm run build   # Create dist/index.umd.js and example/index.umd.js
 
 To try it, open `example/index.html` in the browser and select `example/test_ecg.dcm`.
 
-Run `npm test` before publishing. It measures the coordinates that are drawn: 60 px per mV and 150 px per second in all the leads, II = I + III, and 69 BPM in the example file.
+`npm publish` runs the tests and the build before publishing. The tests measure the coordinates that are drawn: 60 px per mV and 150 px per second in all the leads, II = I + III, and 69 BPM in the example file.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute. License: [MIT](LICENSE).
