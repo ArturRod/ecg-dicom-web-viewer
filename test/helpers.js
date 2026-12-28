@@ -27,6 +27,7 @@ const { SPLINE } = require(path.join(OUT, 'constants/Constants.js'));
 const DrawECGCanvas = require(path.join(OUT, 'draw/DrawECGCanvas.js')).default;
 const ReadECG = require(path.join(OUT, 'utils/ReadECG.js')).default;
 const DicomECGViewer = require(path.join(OUT, 'viewer/DicomECGViewer.js')).default;
+const ConfigPanel = require(path.join(OUT, 'viewer/ConfigPanel.js')).default;
 
 const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
 
@@ -49,6 +50,7 @@ function fakeDom(width = 1920, height = 900) {
 function fakeView() {
   const elements = {};
   const texts = [];
+  const areas = [];
   let paths = [];
   const state = { scale: 1, x: 0, y: 0 };
   const ctx = {
@@ -59,6 +61,11 @@ function fakeView() {
     fillText: text => texts.push(text),
     closePath() {},
     stroke() {},
+    save() {},
+    restore() {},
+    setLineDash() {},
+    fillRect: (...area) => areas.push(area),
+    measureText: text => ({ width: text.length * 9 }),
     beginPath: () => paths.push([]),
     moveTo: (x, y) => paths[paths.length - 1].push({ x, y, move: true }),
     lineTo: (x, y) => paths[paths.length - 1].push({ x, y })
@@ -67,7 +74,13 @@ function fakeView() {
     const listeners = {};
     return {
       style: {},
-      clientHeight: 0,
+      get clientWidth() {
+        return this.width; //The canvas is shown at its size.
+      },
+      get clientHeight() {
+        return this.height || 0;
+      },
+      offsetHeight: 0,
       innerText: '',
       innerHTML: '',
       getContext: () => ctx,
@@ -78,12 +91,13 @@ function fakeView() {
     };
   };
   const get = id => (elements[id] = elements[id] || element());
-  const root = Object.assign(element(), { querySelector: selector => get(selector.replace('#', '')) });
+  const root = Object.assign(element(), { querySelector: selector => get(selector.replace('#', '')), querySelectorAll: () => Object.values(elements) });
   ctx.canvas = get('canvas');
   return {
     root,
     state,
     texts,
+    areas,
     get,
     click: id => get(id).fire('click'),
     newPaths: () => (paths = [])
@@ -91,7 +105,7 @@ function fakeView() {
 }
 
 //Draws a waveform. read() returns the position drawn for each sample of each lead, in pixels, relative to the start of its row:
-//{ II: [{ x, up }, ...], ... }, where up is positive above the row.
+//{ II: [{ x, up }, ...], ... }, where x starts at the first sample and up is positive above the row.
 function drawWaveform(waveform, { spline = true, width, height } = {}) {
   SPLINE.enable = spline;
   const dom = fakeDom(width, height);
@@ -129,7 +143,7 @@ function drawIn(dom, idView, waveform) {
       for (let i = 0; i < points.length; i += 2) {
         while (vertex < line.length && (line[vertex].x !== points[i] || line[vertex].y !== points[i + 1])) vertex++;
         if (vertex === line.length) throw new Error(`${position.name}: the line does not go through sample ${i / 2}`);
-        samples.push({ x: points[i] - position.width - 20, up: position.height - points[i + 1] });
+        samples.push({ x: points[i] - position.start, up: position.height - points[i + 1] });
       }
       leads[position.name] = samples;
     });
@@ -182,4 +196,4 @@ module.exports = {
   near,
   checkScale,
   readExampleWaveform,
-  SPLINE, DrawECGCanvas, ReadECG, DicomECGViewer, LEADS, fakeDom, drawWaveform, drawIn, syntheticWaveform, readExample };
+  SPLINE, DrawECGCanvas, ReadECG, DicomECGViewer, ConfigPanel, LEADS, fakeDom, drawWaveform, drawIn, syntheticWaveform, readExample };

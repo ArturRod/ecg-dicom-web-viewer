@@ -1,5 +1,7 @@
-import { SPLINE } from '../constants/Constants';
+import { KEY_UNIT_INFO } from '../constants/Constants';
 import GenericCanvas from './GenericCanvas';
+import MeasureTool from './tools/MeasureTool';
+import TimeBar from './tools/TimeBar';
 
 /**
  * Draw grid canvas template.
@@ -7,13 +9,25 @@ import GenericCanvas from './GenericCanvas';
 class DrawECGCanvas extends GenericCanvas {
   private margin = 20; //Margin to draw elements.
   private changeValues = 0.05; //Value of change up down, left o right graph.
-  private scale = 1;
+  public scale = 1;
   private scaleFactor = 0.8;
+  //Tools, each view has its own:
+  public timeBar: TimeBar;
+  public measureTool: MeasureTool;
+  //Changes that do not move the signal, the measure is still correct:
+  private onlyLook = ['MEASURE_COLOR', 'LINE_COLOR', 'GRID_COLOR', 'BACKGROUND_COLOR', 'GRID_WIDTH', 'CURVE_WIDTH', 'ROW_SEPARATOR'];
+  public notCalibrated: Array<string> = []; //Leads without sensitivity in the file, their mV are unknown.
+  private compatible = true; //If the file is not compatible the ECG is never drawn.
+  private defaults: any; //Configuration when the view is opened.
+  public onChange = () => {}; //The configuration panel is updated when the buttons change something.
   //Pan and drag, each view has its own:
-  private pan = { start: { x: null, y: null }, offset: { x: 0, y: 0 }, globaloffset: { x: 0, y: 0 } };
+  public pan = { start: { x: null, y: null }, offset: { x: 0, y: 0 }, globaloffset: { x: 0, y: 0 } };
 
   constructor(id_canvas: string, dataMg: any, id_view: string) {
     super(id_canvas, dataMg, id_view);
+    this.defaults = { ...this.configuration };
+    this.timeBar = new TimeBar(this);
+    this.measureTool = new MeasureTool(this);
     //Event buttons:
     this.buttonsEvents();
   }
@@ -28,6 +42,10 @@ class DrawECGCanvas extends GenericCanvas {
    * We don't put requestAnimationFrame since it only renders when we zoom, redraw or move, that's why I don't put the method to be loading all the time without need.
    */
   public draw() {
+    if (!this.compatible) {
+      this.drawNoCompatible();
+      return;
+    }
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     //Zoom:
     this.ctx.scale(this.scale, this.scale);
@@ -39,12 +57,18 @@ class DrawECGCanvas extends GenericCanvas {
     if (!this.drawECG()) {
       alert('AN ERROR HAS OCCURRED, THE DICOM INFORMATION IS NOT CORRECT.');
     }
+    this.measureTool.draw();
+    this.timeBar.update();
   }
 
   /**
-   * Load view no compatible:
+   * Load view no compatible, the buttons are disabled so that the message does not disappear.
    */
   public drawNoCompatible() {
+    this.compatible = false;
+    this.root.querySelectorAll('button, input').forEach((element: any) => (element.disabled = true));
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.ctx.font = '3rem Arial';
     this.ctx.fillText('ECG NO COMPATIBLE', this.canvas.width / 2, this.canvas.height / 2);
   }
@@ -79,10 +103,10 @@ class DrawECGCanvas extends GenericCanvas {
     let buttonCenter = this.byId('centerButton');
     buttonCenter.addEventListener('click', () => this.centerView());
 
-    //Drag/Pan:
-    this.canvas.addEventListener('mousedown', e => this.startPan(e));
-    this.canvas.addEventListener('mouseleave', () => this.endPan());
-    this.canvas.addEventListener('mouseup', () => this.endPan());
+    //Drag/Pan or measure:
+    this.canvas.addEventListener('mousedown', e => (this.measureTool.measuring ? this.measureTool.start(e) : this.startPan(e)));
+    this.canvas.addEventListener('mouseleave', () => this.endDrag());
+    this.canvas.addEventListener('mouseup', () => this.endDrag());
 
     //Context Menu:
     this.canvas.addEventListener('contextmenu', e => this.showContextMenu(e));
@@ -115,6 +139,17 @@ class DrawECGCanvas extends GenericCanvas {
   }
 
   /**
+   * End pan or measure.
+   */
+  public endDrag() {
+    if (this.measureTool.measuring) {
+      this.measureTool.end();
+    } else {
+      this.endPan();
+    }
+  }
+
+  /**
    * End pan.
    */
   private endPan() {
@@ -138,21 +173,15 @@ class DrawECGCanvas extends GenericCanvas {
   };
 
   /**
-   * Change zoom, scale canvas, and adjust line stroke.
+   * Change zoom, scale canvas.
    * @param min minimize or maximize
    */
   private changeZoom(min: boolean) {
     //Zoom:
     if (min) {
       this.scale *= this.scaleFactor;
-      if (this.configuration.CURVE_WIDTH < 1.5 && this.scale < 3.8) {
-        this.configuration.CURVE_WIDTH += 0.2;
-      }
     } else {
       this.scale /= this.scaleFactor;
-      if (this.configuration.CURVE_WIDTH > 0.5) {
-        this.configuration.CURVE_WIDTH -= 0.2;
-      }
     }
     //Max undefinded and min zoom = zoom base:
     if (this.scale <= 1) {
@@ -162,28 +191,20 @@ class DrawECGCanvas extends GenericCanvas {
   }
 
   /**
+   * Stroke width of the curve, thinner when zooming in to see the details.
+   * @return the stroke width
+   */
+  private get curveWidth() {
+    let steps = Math.round(Math.log(this.scale) / -Math.log(this.scaleFactor));
+    return Math.max(0.5, this.configuration.CURVE_WIDTH - 0.2 * steps);
+  }
+
+  /**
    * Change amplitude
    * @param up up or down.
    */
   private changeAmplitude(up: boolean) {
-    let ampli;
-    if (up) {
-      ampli = this.configuration.AMPLITUDE + this.changeValues;
-    } else {
-      ampli = this.configuration.AMPLITUDE - this.changeValues;
-    }
-    ampli = Math.round(ampli * 100) / 100;
-    //Max 1.0 = 100mm/mV | min 0.05 = 5mm/mV
-    if (ampli <= 1.0 && ampli >= this.changeValues) {
-      //Change amplitude:
-      this.amplitude = ampli;
-      this.draw();
-
-      //Update text:
-      let text = this.byId('textAmplitude');
-      text.innerText = ' ' + Math.round(ampli * 100) + 'mm/mV ';
-      this.updateHeader();
-    }
+    this.changeConfiguration({ AMPLITUDE: this.configuration.AMPLITUDE + (up ? this.changeValues : -this.changeValues) });
   }
 
   /**
@@ -191,24 +212,60 @@ class DrawECGCanvas extends GenericCanvas {
    * @param left left or right
    */
   private changeTempo(left: boolean) {
-    let time;
-    if (left) {
-      time = this.configuration.TIME - this.changeValues;
-    } else {
-      time = this.configuration.TIME + this.changeValues;
-    }
-    time = Math.round(time * 100) / 100;
-    //Max 1.0 = 100mm/ss | min 0.5 = 5mm/ss
-    if (time <= 1.0 && time >= this.changeValues) {
-      //Change amplitude:
-      this.time = time;
-      this.draw();
+    this.changeConfiguration({ TIME: this.configuration.TIME + (left ? -this.changeValues : this.changeValues) });
+  }
 
-      //Update text:
-      let text = this.byId('textTime');
-      text.innerText = ' ' + Math.round(time * 100) + 'mm/s ';
-      this.updateHeader();
+  /**
+   * Change any value of the configuration and redraw. All the buttons and the configuration panel use it.
+   * @param changes values of this.configuration.
+   */
+  public changeConfiguration(changes: any) {
+    changes = { ...changes };
+    //Max 1.0 = 100mm/mV and 100mm/s | min 0.05 = 5mm/mV and 5mm/s
+    for (let key of ['AMPLITUDE', 'TIME']) {
+      if (key in changes) {
+        changes[key] = Math.round(changes[key] * 100) / 100;
+        if (!(changes[key] <= 1.0 && changes[key] >= this.changeValues)) {
+          return;
+        }
+      }
     }
+    Object.assign(this.configuration, changes);
+    if (Object.keys(changes).some(key => !this.onlyLook.includes(key))) {
+      this.measureTool.clear(); //The box was drawn with other values.
+    }
+    if ('HIDDEN_INFO' in changes) {
+      KEY_UNIT_INFO.forEach(({ key }) => {
+        let cell = this.byId('cell' + key.replace(/ /g, ''));
+        if (cell) {
+          cell.style.display = changes.HIDDEN_INFO.includes(key) ? 'none' : '';
+        }
+      });
+    }
+    if (['ROWS', 'COLUMNS', 'CELL_SIZE', 'MIN_ROW_HEIGHT', 'HIDDEN_INFO'].some(key => key in changes)) {
+      this.resize();
+    }
+    this.canvas.style.backgroundColor = this.configuration.BACKGROUND_COLOR;
+    this.timeBar.limit();
+    this.updateTexts();
+    this.draw();
+    this.onChange();
+  }
+
+  /**
+   * Return all the configuration to the values it had when the view was opened.
+   */
+  public defaultConfiguration() {
+    this.changeConfiguration(this.defaults);
+  }
+
+  /**
+   * Update the texts of TIME and AMPLITUDE.
+   */
+  private updateTexts() {
+    this.byId('textAmplitude').innerText = ' ' + Math.round(this.configuration.AMPLITUDE * 100) + 'mm/mV ';
+    this.byId('textTime').innerText = ' ' + Math.round(this.configuration.TIME * 100) + 'mm/s ';
+    this.updateHeader();
   }
 
   /**
@@ -240,25 +297,11 @@ class DrawECGCanvas extends GenericCanvas {
     this.pan.globaloffset.x = 0;
     this.pan.globaloffset.y = 0;
 
-    // Reset amplitude to default (10mm/mV)
-    this.amplitude = 0.1;
+    // Reset to the first second
+    this.timeBar.reset();
 
-    // Reset time/speed to default (25mm/s)
-    this.time = 0.25;
-
-    // Reset curve width to default
-    this.configuration.CURVE_WIDTH = 1.5;
-
-    // Update UI text displays
-    let textAmplitude = this.byId('textAmplitude');
-    textAmplitude.innerText = ' ' + Math.round(0.1 * 100) + 'mm/mV ';
-
-    let textTime = this.byId('textTime');
-    textTime.innerText = ' ' + Math.round(0.25 * 100) + 'mm/s ';
-    this.updateHeader();
-
-    // Redraw the canvas
-    this.draw();
+    // Reset amplitude (10mm/mV) and time (25mm/s) to default, update the texts and redraw
+    this.changeConfiguration({ AMPLITUDE: 0.1, TIME: 0.25 });
   }
 
   /**
@@ -316,6 +359,8 @@ class DrawECGCanvas extends GenericCanvas {
     let h = this.height - 1;
     let bs = this.blockSize;
     let cs = this.cellSize;
+    let cellWidth = this.configuration.CELL_WIDTH * this.configuration.GRID_WIDTH;
+    let blockWidth = this.configuration.BLOCK_WIDTH * this.configuration.GRID_WIDTH;
     let lw = this.ctx.lineWidth;
     let ss = this.ctx.strokeStyle;
 
@@ -327,7 +372,7 @@ class DrawECGCanvas extends GenericCanvas {
     //Horizontal:
     for (var y = h; y >= 0; y -= cs) {
       this.ctx.beginPath();
-      this.ctx.lineWidth = (h - y) % bs ? this.configuration.CELL_WIDTH : this.configuration.BLOCK_WIDTH;
+      this.ctx.lineWidth = (h - y) % bs ? cellWidth : blockWidth;
       this.drawLine(0, y, w, y);
       this.ctx.closePath();
       this.ctx.stroke();
@@ -336,42 +381,76 @@ class DrawECGCanvas extends GenericCanvas {
     //Vertical:
     for (var x = 0; x <= w; x += cs) {
       this.ctx.beginPath();
-      this.ctx.lineWidth = x % bs ? this.configuration.CELL_WIDTH : this.configuration.BLOCK_WIDTH;
+      this.ctx.lineWidth = x % bs ? cellWidth : blockWidth;
       this.drawLine(x, 0, x, h);
       this.ctx.closePath();
       this.ctx.stroke();
     }
 
+    this.drawSeparators();
     this.ctx.lineWidth = lw;
     this.ctx.strokeStyle = ss;
     //Draw indicators:
     this.drawECGIndicators();
   }
 
+  /**
+   * Lines between the leads, under the trace. The ones between rows are optional, since the high waves cross them.
+   */
+  private drawSeparators() {
+    this.ctx.strokeStyle = this.configuration.SEPARATOR_COLOR;
+    this.ctx.lineWidth = 1.5;
+    this.ctx.beginPath();
+    for (let e = 1; e < this.configuration.COLUMNS; e++) {
+      let x = (this.canvas.width / this.configuration.COLUMNS) * e;
+      this.drawLine(x, 0, x, this.canvas.height);
+    }
+    for (let i = 1; i < this.configuration.ROWS && this.configuration.ROW_SEPARATOR; i++) {
+      let y = (this.canvas.height / this.configuration.ROWS) * i;
+      this.drawLine(0, y, this.canvas.width, y);
+    }
+    this.ctx.stroke();
+  }
+
+  /**
+   * Horizontal positions of a column: name of the lead, calibration pulse, first sample and pixels to draw the signal.
+   * @param column number of the column, from 0.
+   * @return text, pulse, start & space in pixels
+   */
+  public columnGeometry(column: number) {
+    let cs = this.cellSize;
+    let gridWidth = this.canvas.width / this.configuration.COLUMNS;
+    let text = gridWidth * column + 10;
+    //The pulse starts on a line of the grid, to count its squares. It measures 7 squares and there is 1 more until the signal:
+    let pulse = Math.ceil(text / cs) * cs;
+    let start = this.configuration.CALIBRATION_PULSE ? pulse + 8 * cs : text + this.margin;
+    return { text, pulse, start, space: Math.max(0, gridWidth * (column + 1) - this.margin - start) };
+  }
+
   //Draw I, II, III, aVR, aVL, aVF, V1, V2, V3, V4, V5, V6
   private drawECGIndicators() {
-    let gridWidth = this.canvas.width / this.configuration.COLUMNS;
     let gridHeight = this.canvas.height / this.configuration.ROWS;
-    let marginWidth = 10;
+    let columnsText = this.columnsText;
     this.ctx.font = 'small-caps 800 25px Times New Roman';
+    //The name goes over the calibration pulse, without leaving the row:
+    let up = this.margin;
+    if (this.configuration.CALIBRATION_PULSE) {
+      up = Math.max(up, Math.min(this.pxPerMv + 6, gridHeight / 2 - 22));
+    }
     //Inicialize array:
     this.positionsDraw = new Array();
     //COLUMNS:
     for (let e = 0; e < this.configuration.COLUMNS; e++) {
-      let middleHeight = gridHeight / 2;
+      let { text, pulse, start, space } = this.columnGeometry(e);
       //ROWS:
       for (let i = 0; i < this.configuration.ROWS; i++) {
-        this.ctx.fillText(this.configuration.columnsText[e][i], marginWidth, middleHeight - this.margin);
+        //0 mV on a line of the grid, which starts at the bottom:
+        let bottom = this.height - 1;
+        let height = bottom - Math.round((bottom - gridHeight * (i + 0.5)) / this.cellSize) * this.cellSize;
+        this.ctx.fillText(columnsText[e][i], text, height - up);
         //Save positions for drawECG:
-        let position = {
-          name: this.configuration.columnsText[e][i],
-          width: marginWidth,
-          height: middleHeight
-        };
-        this.positionsDraw.push(position);
-        middleHeight += gridHeight;
+        this.positionsDraw.push({ name: columnsText[e][i], height, pulse, start, space });
       }
-      marginWidth += gridWidth;
     }
   }
   //#endregion
@@ -385,10 +464,12 @@ class DrawECGCanvas extends GenericCanvas {
    * Draw lines.
    */
   private drawECG() {
-    //Scale, the same for all leads and any sampling frequency. Each square of the grid is 1 mm = cellSize px:
-    let pxPerMv = this.configuration.AMPLITUDE * 100 * this.cellSize; //AMPLITUDE 0.10 = 10mm/mV
-    let pxPerSample = (this.configuration.TIME * 100 * this.cellSize) / this.dataMg.samplingFrequency; //TIME 0.25 = 25mm/s
+    //Scale, the same for all leads and any sampling frequency:
+    let pxPerMv = this.pxPerMv;
+    let pxPerSample = this.pxPerSecond / this.dataMg.samplingFrequency;
+    let first = Math.round(this.timeBar.start * this.dataMg.samplingFrequency); //First sample, from the time bar.
     let notDrawn = [];
+    this.notCalibrated = [];
 
     //CHANNELS:
     for (let ileads = 0; ileads < this.dataMg.leads.length; ileads++) {
@@ -400,32 +481,31 @@ class DrawECGCanvas extends GenericCanvas {
         notDrawn.push(lead.source || '?');
         continue;
       }
-      //Reference to draw:
-      let startY = objPosition.height;
-      let startX = objPosition.width + this.margin; //Margin left and right to draw:
-
-      //Colum calculator margins left and right:
-      let space = this.canvas.width / 2 - (startX + this.margin);
-      if (startX != 10 + this.margin) {
-        space = this.canvas.width / 2 - (this.margin + 10);
-      }
-
       //Position of each sample that fits in the column:
+      let { start, space, height } = objPosition;
       let points = [];
-      for (let i = 0; i < lead.signal.length && i * pxPerSample < space; i++) {
-        points.push(startX + i * pxPerSample, startY - lead.signal[i] * pxPerMv);
+      for (let i = first; i < lead.signal.length && (i - first) * pxPerSample < space; i++) {
+        points.push(start + (i - first) * pxPerSample, height - lead.signal[i] * pxPerMv);
       }
 
       //Line options:
-      this.ctx.lineWidth = this.configuration.CURVE_WIDTH;
+      this.ctx.strokeStyle = this.configuration.LINE_COLOR;
+      this.ctx.lineWidth = this.curveWidth;
       this.ctx.lineCap = 'round';
       this.ctx.lineJoin = 'round';
 
       //Use spline true o false:
-      if (SPLINE.enable) {
+      if (this.configuration.SPLINE) {
         this.DrawSpline(points);
       } else {
         this.DrawLines(points);
+      }
+
+      //The pulse is only true if the file says how many mV each bit is:
+      if (lead.calibrated === false) {
+        this.notCalibrated.push(objPosition.name);
+      } else if (this.configuration.CALIBRATION_PULSE) {
+        this.drawPulse(objPosition);
       }
     }
     //Warn in the view, a lead must not be missing without notice:
@@ -439,8 +519,25 @@ class DrawECGCanvas extends GenericCanvas {
     return drawn;
   }
 
+  //Calibration pulse, 1 mV high and 5 squares wide, with the same scale as the signal.
+  private drawPulse({ pulse, height }) {
+    let cs = this.cellSize;
+    let top = height - this.pxPerMv;
+    this.ctx.beginPath();
+    this.ctx.moveTo(pulse, height);
+    this.ctx.lineTo(pulse + cs, height);
+    this.ctx.lineTo(pulse + cs, top);
+    this.ctx.lineTo(pulse + 6 * cs, top);
+    this.ctx.lineTo(pulse + 6 * cs, height);
+    this.ctx.lineTo(pulse + 7 * cs, height);
+    this.ctx.stroke();
+  }
+
   //Join the samples with straight lines, in a single path.
   private DrawLines(points) {
+    if (points.length === 0) {
+      return; //Lead shorter than the others.
+    }
     this.ctx.beginPath();
     this.ctx.moveTo(points[0], points[1]);
     for (let i = 2; i < points.length; i += 2) {
@@ -450,7 +547,7 @@ class DrawECGCanvas extends GenericCanvas {
   }
 
   //Draws smooth, continuous curve used in mathematics and computer graphics to interpolate or smooth data.
-  //Cardinal spline, it goes exactly through every sample. SPLINE.numOfSegments is the maximum number of lines between two samples:
+  //Cardinal spline, it goes exactly through every sample. SPLINE_SEGMENTS is the maximum number of lines between two samples:
   //only the ones that can be seen are calculated, one for each half pixel.
   private DrawSpline(points) {
     //If there are less than 4 points (8 coordinates), draw the original points.
@@ -459,7 +556,8 @@ class DrawECGCanvas extends GenericCanvas {
       return;
     }
     let last = points.length - 2;
-    let maxSegments = Math.max(1, Math.floor(SPLINE.numOfSegments));
+    let tension = this.configuration.SPLINE_TENSION;
+    let maxSegments = Math.max(1, Math.floor(this.configuration.SPLINE_SEGMENTS));
 
     this.ctx.beginPath();
     this.ctx.moveTo(points[0], points[1]);
@@ -472,10 +570,10 @@ class DrawECGCanvas extends GenericCanvas {
       let x2 = points[i + 2];
       let y2 = points[i + 3];
       //Tensors in the x and y direction:
-      let t1x = (x2 - points[prev]) * SPLINE.tension;
-      let t2x = (points[next] - x1) * SPLINE.tension;
-      let t1y = (y2 - points[prev + 1]) * SPLINE.tension;
-      let t2y = (points[next + 1] - y1) * SPLINE.tension;
+      let t1x = (x2 - points[prev]) * tension;
+      let t2x = (points[next] - x1) * tension;
+      let t1y = (y2 - points[prev + 1]) * tension;
+      let t2y = (points[next + 1] - y1) * tension;
       //Divides the segment between two points:
       let length = Math.max(Math.abs(x2 - x1) + Math.abs(y2 - y1), Math.abs(t1x) + Math.abs(t1y), Math.abs(t2x) + Math.abs(t2y));
       let segments = Math.min(maxSegments, Math.max(1, Math.ceil(length * this.scale * 2)));

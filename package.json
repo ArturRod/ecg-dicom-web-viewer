@@ -1,6 +1,6 @@
 {
   "name": "ecg-dicom-web-viewer",
-  "version": "2.1.6",
+  "version": "2.2.0",
   "author": "Arturo Rodrigo (https://github.com/ArturRod)",
   "license": "MIT",
   "description": "Together with the cornerstone library, this project allows reading and drawing ECGs from a dcm in web version.",
@@ -14,7 +14,7 @@
   "scripts": {
     "build": "webpack --config ./.webpack/webpack.config.js",
     "dev": "webpack --config ./.webpack/webpack.dev.js",
-    "test": "node --test test/scale.test.js test/options.test.js",
+    "test": "node --test test/scale.test.js test/options.test.js test/config.test.js",
     "prepublishOnly": "npm test && npm run build"
   },
   "repository": {

@@ -3,6 +3,28 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 s.
+## [2.2.0](https://github.com/ArturRod/ecg-dicom-web-viewer) (2026-12-28)
+
+**Note:** Configuration panel, calibration pulse, time bar and measure tool. The public API does not change.
+
+New in the view:
+Configuration button, it opens a panel to change the scale, trace, spline, measure color, grid, layout (6x2, 3x4 or 12x1) and header. The changes are only for that view and are not kept when another ECG is opened. DEFAULT VALUES restores them.
+Calibration pulse of 1 mV at the beginning of each lead, with the same scale as the signal. It is not drawn if the file has no sensitivity in uV or mV.
+Time bar to see all the seconds of the file, before only the first ones that fit in the column could be seen.
+MEASURE button, draw a box to measure seconds, mV and BPM. The box cannot leave its column, and the mV are not shown if the lead is not calibrated.
+Line between the columns of leads. The lines between rows are optional.
+
+Changes when opening an ECG:
+SPLINE.enable is now false by default, so that only recorded samples are seen. It can be enabled in the panel or with SPLINE.enable = true before loadCanvas(). Each view copies the values of SPLINE when it is opened.
+The buttons are ordered in two zones: tools on the left (MEASURE), and the rest on the right with the configuration at the end.
+The signal starts after the calibration pulse, and 0 mV of each lead is on a line of the grid.
+
+Fixes:
+Recordings of several minutes could not be read (Maximum call stack size exceeded).
+The information of the patient made the page wider than the window.
+With a class that is not compatible, pressing any button removed the message ECG NO COMPATIBLE and drew the ECG.
+Add tests of all the new functions.
+
 ## [2.1.6](https://github.com/ArturRod/ecg-dicom-web-viewer) (2026-12-28)
 
 **Note:** Version 2.1.5 was published to NPM without the dist folder, so it cannot be imported. This version contains the same code as 2.1.5, with the library included. Use 2.1.6 instead of 2.1.5.

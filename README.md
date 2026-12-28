@@ -1,15 +1,24 @@
 # ecg-dicom-web-viewer
 
-Library to view ECG files in DICOM format in the browser. It reads the waveform with [dcmjs](https://www.npmjs.com/package/dcmjs) and draws the 12 leads on a canvas, over a millimeter grid, with controls for amplitude, time, zoom and pan.
+Library to view ECG files in DICOM format in the browser. It reads the waveform with [dcmjs](https://www.npmjs.com/package/dcmjs) and draws the 12 leads on a canvas, over a millimeter grid, with controls for amplitude, time, zoom and pan, a time bar, a tool to measure and a configuration panel.
 
 - NPM: https://www.npmjs.com/package/ecg-dicom-web-viewer
 - Changes of each version: [CHANGELOG.md](CHANGELOG.md)
 
-> **IMPORTANT:** versions earlier than 2.1.5 drew the amplitude and the time with a wrong scale, and with some files they could show a lead with the name of another one. Do not take measurements on ECGs drawn with those versions. Update to 2.1.5 or later.
+> **IMPORTANT:** versions earlier than 2.1.5 drew the amplitude and the time with a wrong scale, and with some files they could show a lead with the name of another one. Do not take measurements on ECGs drawn with those versions. Version 2.1.5 was published to NPM without the library, so use 2.1.6 or later.
 
 > This library is not a certified medical device. Validate it with files from your own equipment before using it for diagnosis.
 
 ![12 lead ECG drawn at 10 mm/mV and 25 mm/s](https://raw.githubusercontent.com/ArturRod/ecg-dicom-web-viewer/main/example/screenshot.jpg)
+
+What it can do:
+
+- Draw the 12 leads with an exact scale and a calibration pulse of 1 mV.
+- Show all the seconds of the file with a time bar.
+- Measure seconds, mV and BPM with the mouse.
+- Change the scale, colors, grid, layout (6 x 2, 3 x 4 or 12 x 1) and header from a configuration panel.
+- Show several ECGs in the same page.
+- Read the signal in mV without drawing it.
 
 ---
 
@@ -22,7 +31,10 @@ src/
   utils/ReadECG.ts          Reads the DICOM file and converts the signal to mV
   draw/GenericCanvas.ts     Canvas size, rows, columns, grid and default scale
   draw/DrawECGCanvas.ts     Draws the grid and the leads, events of the buttons
+  draw/tools/TimeBar.ts     Time bar
+  draw/tools/MeasureTool.ts Measure of seconds, mV and BPM
   viewer/DicomECGViewer.ts  Main class, creates the view
+  viewer/ConfigPanel.ts     Configuration panel
   viewer/Style.css          Styles of the view
 example/                    Page to try the library, with a test file
 test/                       Automatic tests
@@ -70,12 +82,7 @@ Complete example:
 ```
 
 ```js
-import { DicomECGViewer, SPLINE } from "ecg-dicom-web-viewer";
-
-// Optional, before loadCanvas():
-SPLINE.enable = true; // false joins the samples with straight lines
-SPLINE.tension = 0.5;
-SPLINE.numOfSegments = 16; // Maximum number of lines between two samples
+import { DicomECGViewer } from "ecg-dicom-web-viewer";
 
 document.getElementById("file").addEventListener("change", async event => {
   const byteArray = await event.target.files[0].arrayBuffer();
@@ -93,7 +100,17 @@ document.getElementById("file").addEventListener("change", async event => {
 });
 ```
 
-The spline goes exactly through every sample, but the curve between two samples is an estimate. In the example file (240 Hz) it goes up to 0.06 mV beyond the samples with `tension` 0.5, and the double with 1. To see only recorded data use `SPLINE.enable = false`, which is also faster.
+By default the samples are joined with straight lines. To open the views with a smooth curve, change `SPLINE` before `loadCanvas()`:
+
+```js
+import { SPLINE } from "ecg-dicom-web-viewer";
+
+SPLINE.enable = true; // Default false
+SPLINE.tension = 0.5;
+SPLINE.numOfSegments = 16; // Maximum number of lines between two samples
+```
+
+The spline goes exactly through every sample, but the curve between two samples is an estimate. In the example file (240 Hz) it goes up to 0.06 mV beyond the samples with `tension` 0.5, and the double with 1. That is why it is disabled by default: the view only shows recorded data, and it is also faster.
 
 To show several ECGs in the same page, use a different div for each one.
 
@@ -118,6 +135,31 @@ const info = reader.getInfo(); // [{ key, value, unit }]
 
 `applyLowPassFilter: true` applies a 40 Hz filter that lowers the QRS peaks. Do not use it to measure. The viewer does not apply it.
 
+## Configuration panel
+
+The gear button of the view opens a panel to change:
+
+![Configuration panel with the layout of 3 rows x 4 columns](https://raw.githubusercontent.com/ArturRod/ecg-dicom-web-viewer/main/example/screenshot-config.jpg)
+
+| Group | Options |
+|---|---|
+| SCALE | Amplitude, time and calibration pulse |
+| TRACE | Line width and color, spline, tension and segments |
+| MEASURE | Color of the measure |
+| GRID | Width, color, background and square size |
+| LAYOUT | 6 x 2, 3 x 4 or 12 x 1, V1-V6 first, row height and lines between rows |
+| HEADER | Measurements shown in the header |
+
+The changes are only for that view and are not kept when another ECG is opened. DEFAULT VALUES restores all of them. RESET only restores the amplitude, time, zoom, position and first second.
+
+## Measure
+
+1. Press MEASURE, on the left of the buttons.
+2. Drag the mouse over the ECG, for example from the peak of one beat to the peak of the next one.
+3. The label shows the seconds, the mV and the BPM. The BPM are only correct if the box goes from one beat to the next one.
+
+A click removes the box, and MEASURE again returns to moving the view with the mouse. It measures the box that is drawn, it does not detect the waves. It needs a mouse, it does not work with touch.
+
 ---
 
 # How it works
@@ -126,7 +168,7 @@ const info = reader.getInfo(); // [{ key, value, unit }]
 2. Each sample is converted to mV: `sample * sensitivity * correction factor + baseline`, and then from uV to mV if needed.
 3. `DrawECGCanvas` draws each lead in its row, with the same scale for all of them.
 
-Scale, where 1 small square of the grid = 1 mm = 6 px of the canvas:
+Scale, where 1 small square of the grid = 1 mm = 6 px of the canvas (the size of the square can be changed in the panel, and the signal changes with it):
 
 | Control | Default | Range | Measure |
 |---|---|---|---|
@@ -135,8 +177,11 @@ Scale, where 1 small square of the grid = 1 mm = 6 px of the canvas:
 
 - The scale does not depend on the lead, the sampling frequency, the duration or the size of the window.
 - The browser can resize the canvas, so measure with the squares of the grid and not with a ruler on the screen.
-- If the whole signal does not fit in the column, only the first seconds are drawn. The trace is never shrunk.
-- Each row is at least 190 px high. On low screens the canvas has vertical scroll.
+- If the whole signal does not fit in the column, the time bar shows the rest. The trace is never shrunk.
+- Each row is at least 190 px high by default. On low screens the canvas has vertical scroll.
+- The pulse at the beginning of each lead measures 1 mV, with the same scale as the signal. It is not drawn if the file has no sensitivity in uV or mV, since the height cannot be measured.
+- The time bar moves all the leads to the same second.
+- MEASURE divides the size of the box by the same scale: with the default values, seconds = width / 150, mV = height / 60 and BPM = 60 / seconds.
 - RESET returns to the default values, CENTER only moves the view, and the right button of the mouse opens the same options.
 
 ---
@@ -149,8 +194,9 @@ Scale, where 1 small square of the grid = 1 mm = 6 px of the canvas:
 | `Waveform bits stored definition is not supported [N]` | The file uses a number of bits that is not in `WAVE_FORM_BITS_STORED` |
 | `ECG NO COMPATIBLE` | The class of the file is not in `SOP_CLASS_UIDS` |
 | `LEADS NOT DRAWN: ...` | Those leads are not one of the 12 of the view, the others are correct |
-| A field is missing in the header | The file does not have it, or it was not measured (0 ms or an axis of 999 degrees) |
-| Two leads overlap | High voltages: lower AMPLITUDE |
+| A field is missing in the header | The file does not have it, it was not measured (0 ms or an axis of 999 degrees), or it is hidden in the panel |
+| Two leads overlap | High voltages: lower AMPLITUDE or use a higher row in the panel |
+| There is no calibration pulse, or `mV NOT CALIBRATED` | The file does not say how many mV each bit is. Do not measure the height |
 | Heights that make no sense | Check Channel Sensitivity and its units in the file. Without sensitivity the signal is not calibrated |
 
 ---
@@ -167,7 +213,7 @@ Scale, where 1 small square of the grid = 1 mm = 6 px of the canvas:
 
 ```bash
 npm ci          # Install the packages
-npm test        # Check the scale, the options and the reading of the signal
+npm test        # Check the scale, the options, the tools and the reading of the signal
 npm run build   # Create dist/index.umd.js and example/index.umd.js
 ```
 

@@ -605,6 +605,7 @@ class DicomEcg {
     }
 
     // Convert to millivolts (case-insensitive)
+    const calibrated = new Array(channels).fill(false); //Only with sensitivity and voltage units the height can be measured in mV.
     for (let i = 0; i < channels; i++) {
       const unitKey = (units[i] || '').toString();
       // Remove padding and accept both micro signs, U+00B5 and U+03BC:
@@ -614,6 +615,7 @@ class DicomEcg {
         .toLowerCase()
         .replace(/[\u00b5\u03bc]/g, 'u');
       let divisor = 1.0;
+      calibrated[i] = channelDefinitionSequence[i]?.ChannelSensitivity != undefined && (unitLower === 'uv' || unitLower === 'mv');
 
       // Fix the unit detection: "mv" in DICOM often means microvolt, not millivolt
       // Based on the sensitivity values (2.513826), these are microvolts that need conversion
@@ -636,14 +638,17 @@ class DicomEcg {
       }
     }
 
-    // Find min/max and assign signal and source
+    // Find min/max and assign signal and source. Without Math.min(...signal), which fails with long recordings:
+    const range = signal => signal.reduce((r, value) => [Math.min(r[0], value), Math.max(r[1], value)], [Infinity, -Infinity]);
     for (let i = 0; i < channels; i++) {
+      const [min, max] = range(signals[i]);
       waveform.leads.push({
-        min: Math.min(...signals[i]),
-        max: Math.max(...signals[i]),
+        min,
+        max,
         signal: signals[i],
         source: sources[i],
-        channel: i //Position in channelDefinitionSequence, the leads are sorted later.
+        channel: i, //Position in channelDefinitionSequence, the leads are sorted later.
+        calibrated: calibrated[i]
       });
     }
     waveform.min = Math.min(...waveform.leads.map(lead => lead.min));

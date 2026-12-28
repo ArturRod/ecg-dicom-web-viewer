@@ -2,6 +2,7 @@ import * as DOMPurify from 'dompurify';
 import { KEY_UNIT_INFO, SOP_CLASS_UIDS } from '../constants/Constants';
 import DrawECGCanvas from '../draw/DrawECGCanvas';
 import ReadECG from '../utils/ReadECG'; //Development
+import ConfigPanel from './ConfigPanel';
 import './Style.css';
 
 /**
@@ -75,6 +76,7 @@ class DicomECGViewer {
         //SOP CLASS UID COMPATIBLE:
         if (SOP_CLASS_UIDS.includes(readECG.elements.SOPClassUID)) {
           ecgCanvas.draw();
+          new ConfigPanel(ecgCanvas);
         } else {
           ecgCanvas.drawNoCompatible();
         }
@@ -107,7 +109,7 @@ class DicomECGViewer {
       if (value !== undefined) {
         //SPEED and AMPLITUDE change with the buttons:
         const id = key === 'SPEED' || key === 'AMPLITUDE' ? ` id="info${key}"` : '';
-        html += `<div class="divTableCell">${key}: <i${id}>${value}</i></div>`;
+        html += `<div class="divTableCell" id="cell${key.replace(/ /g, '')}">${key}: <i${id}>${value}</i></div>`;
         count += 1;
         //If it has 8 elements we create a new divTableRow
         if (count == 8) {
@@ -161,6 +163,14 @@ class DicomECGViewer {
         htmlUnit +
         '</div>' +
         '<div id="toolsECG">' +
+        //Tools on the left, the new ones go here:
+        '<div class="divTools divToolsLeft">' +
+        '<button id="measureButton" title="Draw a box to measure seconds, mV and BPM">MEASURE</button>' +
+        '</div>' +
+        //The rest on the right, the first one is the last on the screen:
+        '<div class="divTools">' +
+        '<button id="configButton" title="Configuration" aria-label="Configuration">&#9881;</button>' +
+        '</div>' +
         '<div class="divTools">' +
         '<b>TIME: </b><i id="textTime"> 25mm/s </i>' +
         '<button id="timeLeft">&#8592</button>' +
@@ -192,6 +202,11 @@ class DicomECGViewer {
         '<button id="plus">+</button>' +
         '<button id="minus">-</button>' +
         '</div>' +
+        '<div id="configPanel" style="display: none;"></div>' +
+        '</div>' +
+        '<div id="timeBar">' +
+        '<input type="range" id="timeRange" min="0" max="0" step="0.1" value="0" aria-label="Time" />' +
+        '<i id="timeText"></i>' +
         '</div>'
     );
 

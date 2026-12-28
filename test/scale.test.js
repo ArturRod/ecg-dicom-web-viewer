@@ -75,7 +75,7 @@ test('the trace of each lead is a single continuous line', () => {
     drawWaveform(example(), { spline })
       .drawn()
       .forEach(({ paths }) => {
-        assert.strictEqual(paths.length, 1);
+        assert.strictEqual(paths.length, 2); //The trace and the calibration pulse.
         assert.strictEqual(paths[0].filter(p => p.move).length, 1);
       });
   }

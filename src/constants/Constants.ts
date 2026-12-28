@@ -36,9 +36,9 @@ const KEY_UNIT_INFO = [
   { key: 'AMPLITUDE', unit: 'mm/mV' }, //Always.
 ];
 
-//Spline draw ECG:
+//Spline draw ECG, default values of each view (they can be changed in the configuration panel):
 const SPLINE = {
-  enable: true, //True o false.
+  enable: false, //True o false. Disabled, the view only shows recorded samples joined with straight lines.
   //A tension value of 0.5 is a good middle ground that provides a smooth curve without being too stiff or too loose.
   tension: 0.5, //Tension default 0.5
   //The number of segments determines how many waypoints are calculated between each pair of control points. A value of 16 is a good balance between curve accuracy and performance.
@@ -47,4 +47,8 @@ const SPLINE = {
   numOfSegments: 16, //Default 16.
 };
 
-export { SOP_CLASS_UIDS, WAVE_FORM_BITS_STORED, KEY_UNIT_INFO, SPLINE};
+//Order of the leads in the view:
+const LIMB_LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF'];
+const CHEST_LEADS = ['V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
+
+export { SOP_CLASS_UIDS, WAVE_FORM_BITS_STORED, KEY_UNIT_INFO, SPLINE, LIMB_LEADS, CHEST_LEADS };
