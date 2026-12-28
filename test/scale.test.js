@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { near, checkScale, readExampleWaveform, SPLINE, ReadECG, DicomECGViewer, LEADS, fakeDom, drawWaveform, syntheticWaveform, readExample } = require('./helpers');
+const { create } = require('../example/create_test_ecg');
 
 const example = readExampleWaveform;
 const pxPerSecond = (points, samplingFrequency) => ((points[points.length - 1].x - points[0].x) / (points.length - 1)) * samplingFrequency;
@@ -85,19 +86,39 @@ test('example: II = I + III and aVF = (II + III) / 2 in the drawn heights', () =
   for (const filter of [true, false]) {
     const { I, II, III, aVF } = drawWaveform(example(filter)).read();
     II.forEach(({ up }, i) => {
-      near(up, I[i].up + III[i].up, 0.1, () => `II sample ${i}`); //1 bit of the file = 0.07 px
+      near(up, I[i].up + III[i].up, 0.1, () => `II sample ${i}`); //1 bit of the file = 0.06 px
       near(aVF[i].up, (up + III[i].up) / 2, 0.1, () => `aVF sample ${i}`);
     });
   }
 });
 
-test('example: the distance between beats gives 69 BPM', () => {
+test('example: the distance between beats gives exactly 75 BPM', () => {
   const { V5 } = drawWaveform(example(true)).read();
   const top = Math.max(...V5.map(p => p.up));
   const beats = V5.filter((p, i) => i > 0 && i < V5.length - 1 && p.up > top * 0.6 && p.up >= V5[i - 1].up && p.up > V5[i + 1].up);
   assert.ok(beats.length >= 5);
   const rr = (beats[beats.length - 1].x - beats[0].x) / (beats.length - 1);
-  near((60 * 150) / rr, 69, 1.5, () => 'BPM');
+  near((60 * 150) / rr, 75, 0.01, () => 'BPM');
+});
+
+test('example: PR, QRS and QT of the drawing are the ones of the file', () => {
+  const waveform = example();
+  const reader = new ReadECG(readExample(), '', {});
+  const value = key => reader.getInfo().find(i => i.key === key).value;
+  const leads = Object.values(drawWaveform(waveform, { spline: false }).read());
+  //Position in ms where any lead leaves the baseline or returns to it, in the first beat:
+  const moving = leads[0].map((_, i) => leads.some(lead => lead[i].up !== 0));
+  const changes = moving.map((m, i) => (i > 0 && m !== moving[i - 1] ? (leads[0][i].x / 150) * 1000 : -1)).filter(ms => ms >= 0);
+  const [startP, endP, startQRS, endQRS, , endT] = changes;
+  const tolerance = 10; //The waves start and end very slowly, below 1 bit.
+  near(endP - startP, value('P DURATION'), tolerance, () => 'P');
+  near(startQRS - startP, value('PR INTERVAL'), tolerance, () => 'PR');
+  near(endQRS - startQRS, value('QRS DURATION'), tolerance, () => 'QRS');
+  near(endT - startQRS, value('QT INTERVAL'), tolerance, () => 'QT');
+});
+
+test('example: the file is the one created by create_test_ecg.js', () => {
+  assert.ok(create().equals(Buffer.from(readExample())));
 });
 
 //Raw samples of 12 channels to mV:

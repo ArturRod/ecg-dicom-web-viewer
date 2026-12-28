@@ -106,7 +106,7 @@ test('at the end of the file, showing more seconds does not leave the view empty
   dom.get('timeRange').fire('input');
   for (let i = 0; i < 4; i++) dom.click('timeLeft'); //5 mm/s, everything fits.
   assert.strictEqual(viewer.timeBar.start, 0);
-  assert.strictEqual(read().I.length, 2400);
+  assert.strictEqual(read().I.length, 5000);
 });
 
 test('recordings of several minutes can be read', () => {

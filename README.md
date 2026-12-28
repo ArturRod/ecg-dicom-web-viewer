@@ -113,7 +113,7 @@ SPLINE.tension = 0.5;
 SPLINE.numOfSegments = 16; // Maximum number of lines between two samples
 ```
 
-The spline goes exactly through every sample, but the curve between two samples is an estimate. In the example file (240 Hz) it goes up to 0.06 mV beyond the samples with `tension` 0.5, and the double with 1. That is why it is disabled by default: the view only shows recorded data, and it is also faster.
+The spline goes exactly through every sample, but the curve between two samples is an estimate. In the example file (500 Hz) it goes up to 0.01 mV beyond the samples with `tension` 0.5, and the double with 1. With fewer samples per second the difference is bigger. That is why it is disabled by default: the view only shows recorded data, and it is also faster.
 
 To show several ECGs in the same page, use a different div for each one.
 
@@ -221,9 +221,18 @@ npm test        # Check the scale, the options, the tools and the reading of the
 npm run build   # Create dist/index.umd.js, dist/types and example/index.umd.js
 ```
 
-To try it, open `example/index.html` in the browser and select `example/test_ecg.dcm`.
+To try it, open `example/index.html` in the browser and select `example/test_ecg.dcm`. It is an invented ECG that does not belong to any patient, created with `node example/create_test_ecg.js`. All its beats are the same, so it can be used to check the viewer:
 
-`npm publish` runs the tests and the build before publishing. The tests measure the coordinates that are drawn: 60 px per mV and 150 px per second in all the leads, II = I + III, and 69 BPM in the example file.
+| Measurement | Value |
+|---|---|
+| Heart rate | 75 BPM (0.8 seconds between beats) |
+| P duration | 100 ms |
+| PR interval | 160 ms |
+| QRS duration | 90 ms |
+| QT interval | 380 ms |
+| Height of the R in lead II | 1 mV |
+
+`npm publish` runs the tests and the build before publishing. The tests measure the coordinates that are drawn: 60 px per mV and 150 px per second in all the leads, II = I + III, and 75 BPM in the example file.
 
 The tests also run on GitHub with each push and pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute.
 
@@ -232,6 +241,6 @@ The tests also run on GitHub with each push and pull request. See [CONTRIBUTING.
 # Credits and license
 
 - [dcmjs-ecg](https://github.com/PantelisGeorgiadis/dcmjs-ecg) by Pantelis Georgiadis (MIT): the reading of the file is an adaptation of this project. Its license is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-- [dcm-waveform](https://github.com/jap1968/dcm-waveform) by Jose Antonio Perez: the first version of this library was based on it, and the example file `example/test_ecg.dcm` comes from there.
+- [dcm-waveform](https://github.com/jap1968/dcm-waveform) by Jose Antonio Perez: the first version of this library was based on it.
 
 License: [MIT](LICENSE).

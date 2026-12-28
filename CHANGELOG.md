@@ -3,6 +3,11 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 s.
+## [Unreleased]
+
+The example file is now an invented ECG with known measurements, created with example/create_test_ecg.js. It does not belong to any patient.
+Two new tests: PR, QRS and QT of the example, and the file is the one created by the script.
+
 ## [2.2.2](https://github.com/ArturRod/ecg-dicom-web-viewer) (2026-12-28)
 
 **Note:** Types of TypeScript and maintenance of the project. The view does not change.

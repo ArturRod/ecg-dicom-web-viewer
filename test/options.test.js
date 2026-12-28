@@ -236,8 +236,8 @@ test('sequences with one item and numbers are read the same with any version of 
   const reader = new ReadECG(readExample(), '', {});
   assert.ok(Array.isArray(reader.elements.WaveformSequence));
   assert.ok(Array.isArray(reader.elements.WaveformSequence[0].ChannelDefinitionSequence[0].ChannelSourceSequence));
-  assert.strictEqual(reader.getInfo().find(i => i.key === 'HEART RATE').value, 69);
-  assert.strictEqual(reader.getWaveform().leads[0].signal.length, 2400);
+  assert.strictEqual(reader.getInfo().find(i => i.key === 'HEART RATE').value, 75);
+  assert.strictEqual(reader.getWaveform().leads[0].signal.length, 5000);
   reader.elements.WaveformAnnotationSequence[0].NumericValue = null; //Empty in the file.
   assert.strictEqual(reader.getInfo().find(i => i.key === 'HEART RATE'), undefined);
 });
