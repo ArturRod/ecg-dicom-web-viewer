@@ -1,5 +1,6 @@
 import { KEY_UNIT_INFO, WAVE_FORM_BITS_STORED } from '../constants/Constants';
 
+declare const require: any; //Resolved by webpack.
 const dcmjs = require('dcmjs');
 const { DicomMetaDictionary, DicomMessage, ReadBufferStream, WriteBufferStream } = dcmjs.data;
 
@@ -350,6 +351,8 @@ class DicomEcg {
       console.debug('Parsed top-level keys:', Object.keys(this.elements));
     } catch {}
 
+    this._sequencesToArray(this.elements);
+
     // If WaveformSequence already present & array, nothing to do
     if (Array.isArray(this.elements.WaveformSequence)) return;
 
@@ -366,6 +369,22 @@ class DicomEcg {
     if (deep && !this.elements.WaveformSequence) {
       this.elements.WaveformSequence = deep;
       console.warn('WaveformSequence recovered via deep recursive search for tag 54000100.');
+    }
+  }
+
+  /**
+   * Since version 1 dcmjs returns the sequences with only one item as an object, here they are always arrays, at any level.
+   */
+  _sequencesToArray(elements: any) {
+    for (const key of Object.keys(elements)) {
+      if (!key.endsWith('Sequence')) continue;
+      const value = elements[key];
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        elements[key] = [value];
+      }
+      if (Array.isArray(elements[key])) {
+        elements[key].forEach(item => item && typeof item === 'object' && this._sequencesToArray(item));
+      }
     }
   }
 
@@ -460,7 +479,7 @@ class DicomEcg {
     const factor = new Array(channels).fill(1.0);
     const baseline = new Array(channels).fill(0.0);
 
-    const units = [];
+    const units = new Array(channels).fill(''); //By channel, so that a channel without units does not affect the others.
     const sources = [];
     channelDefinitionSequence.forEach((channelDefinitionSequenceItem, i) => {
       if (channelDefinitionSequenceItem !== undefined) {
@@ -469,11 +488,9 @@ class DicomEcg {
           throw new Error(`Waveform bits stored definition is not supported [${channelDefinitionSequenceItem.WaveformBitsStored}]`);
         }
 
-        if (
-          channelDefinitionSequenceItem.ChannelSensitivity !== undefined &&
-          channelDefinitionSequenceItem.ChannelSensitivityCorrectionFactor !== undefined
-        ) {
-          factor[i] = channelDefinitionSequenceItem.ChannelSensitivity * channelDefinitionSequenceItem.ChannelSensitivityCorrectionFactor;
+        if (channelDefinitionSequenceItem.ChannelSensitivity != undefined) {
+          //Without correction factor the nominal sensitivity still applies:
+          factor[i] = channelDefinitionSequenceItem.ChannelSensitivity * (channelDefinitionSequenceItem.ChannelSensitivityCorrectionFactor ?? 1.0);
         }
         if (channelDefinitionSequenceItem.ChannelBaseline !== undefined) {
           baseline[i] = channelDefinitionSequenceItem.ChannelBaseline;
@@ -487,13 +504,14 @@ class DicomEcg {
         ) {
           const channelSensitivityUnitsSequenceFirstItem = channelSensitivityUnitsSequence[0];
           if (channelSensitivityUnitsSequenceFirstItem.CodeValue !== undefined) {
-            units.push(channelSensitivityUnitsSequenceFirstItem.CodeValue);
+            units[i] = channelSensitivityUnitsSequenceFirstItem.CodeValue;
           }
         }
 
         const channelSourceSequence = channelDefinitionSequenceItem.ChannelSourceSequence;
         if (channelSourceSequence !== undefined && Array.isArray(channelSourceSequence) && channelSourceSequence.length !== 0) {
-          channelSourceSequence.forEach(channelSourceSequenceItem => {
+          //Only the first item, one source for each channel:
+          channelSourceSequence.slice(0, 1).forEach(channelSourceSequenceItem => {
             let title = channelSourceSequenceItem.CodeMeaning !== undefined ? channelSourceSequenceItem.CodeMeaning : '';
             let codeValue = channelSourceSequenceItem.CodeValue;
             const schemeDesignator = channelSourceSequenceItem.CodingSchemeDesignator;
@@ -527,12 +545,10 @@ class DicomEcg {
             }
 
             title = title ? title.replace(/[^a-zA-Z0-9_ ]/g, '') : '';
-            sources.push(
-              title
-                .replace(/lead/i, '')
-                .replace(/\(?einthoven\)?/i, '')
-                .trim()
-            );
+            sources[i] = title
+              .replace(/lead/i, '')
+              .replace(/\(?einthoven\)?/i, '')
+              .trim();
           });
         }
       }
@@ -572,10 +588,11 @@ class DicomEcg {
     // Transpose
     signals = signals[0].map((x, i) => signals.map(x => x[i]));
 
-    // Apply baseline and factor
+    // Apply factor and baseline. Channel Baseline (003A,0213) is already in Channel Sensitivity Units, not in raw samples:
+    // https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_C.10.9.html
     for (let i = 0; i < channels; i++) {
       for (let j = 0; j < signals[i].length; j++) {
-        signals[i][j] = (signals[i][j] + baseline[i]) * factor[i];
+        signals[i][j] = signals[i][j] * factor[i] + baseline[i];
       }
     }
 
@@ -588,32 +605,34 @@ class DicomEcg {
     }
 
     // Convert to millivolts (case-insensitive)
-    if (units.length === channels) {
-      for (let i = 0; i < channels; i++) {
-        const unitKey = (units[i] || '').toString();
-        const unitLower = unitKey.toLowerCase();
-        let divisor = 1.0;
+    for (let i = 0; i < channels; i++) {
+      const unitKey = (units[i] || '').toString();
+      // Remove padding and accept both micro signs, U+00B5 and U+03BC:
+      const unitLower = unitKey
+        .replace(/\0/g, '')
+        .trim()
+        .toLowerCase()
+        .replace(/[\u00b5\u03bc]/g, 'u');
+      let divisor = 1.0;
 
-        // Fix the unit detection: "mv" in DICOM often means microvolt, not millivolt
-        // Based on the sensitivity values (2.513826), these are microvolts that need conversion
-        if (unitLower === 'uv' || unitLower === 'μv') {
-          divisor = 1000.0; // microvolt to millivolt
-        } else if (unitLower === 'mv') {
-          // Check if this is actually microvolt based on sensitivity magnitude
-          // Typical ECG sensitivities in microvolts are in the range of 1-10
-          const sensitivity = channelDefinitionSequence[i]?.ChannelSensitivity || 1;
-          if (sensitivity > 1 && sensitivity < 10) {
-            divisor = 1000.0; // this is likely microvolt, convert to millivolt
-          } else {
-            divisor = 1.0; // already millivolt
-          }
-        } else if (unitLower === 'mmhg') {
-          divisor = 200.0; // heuristic from original code
+      // Fix the unit detection: "mv" in DICOM often means microvolt, not millivolt
+      // Based on the sensitivity values (2.513826), these are microvolts that need conversion
+      if (unitLower === 'uv') {
+        divisor = 1000.0; // microvolt to millivolt
+      } else if (unitLower === 'mv') {
+        // Check if this is actually microvolt based on the calibrated sensitivity (with correction factor)
+        // 1 mV or more per bit is not possible in an ECG, the whole QRS would be 1 or 2 bits
+        if (channelDefinitionSequence[i]?.ChannelSensitivity != undefined && Math.abs(factor[i]) >= 1) {
+          divisor = 1000.0; // this is likely microvolt, convert to millivolt
+        } else {
+          divisor = 1.0; // already millivolt
         }
+      } else if (unitLower === 'mmhg') {
+        divisor = 200.0; // heuristic from original code
+      }
 
-        for (let j = 0; j < signals[i].length; j++) {
-          signals[i][j] = signals[i][j] / divisor;
-        }
+      for (let j = 0; j < signals[i].length; j++) {
+        signals[i][j] = signals[i][j] / divisor;
       }
     }
 
@@ -623,7 +642,8 @@ class DicomEcg {
         min: Math.min(...signals[i]),
         max: Math.max(...signals[i]),
         signal: signals[i],
-        source: sources[i]
+        source: sources[i],
+        channel: i //Position in channelDefinitionSequence, the leads are sorted later.
       });
     }
     waveform.min = Math.min(...waveform.leads.map(lead => lead.min));
@@ -645,7 +665,7 @@ class DicomEcg {
     waveform.leads.sort((a, b) => {
       const index1 = order.indexOf(a.source);
       const index2 = order.indexOf(b.source);
-      return (index1 > -1 ? index1 : Infinity) - (index2 > -1 ? index2 : Infinity);
+      return (index1 > -1 ? index1 : order.length) - (index2 > -1 ? index2 : order.length);
     });
   }
 
@@ -687,19 +707,26 @@ class DicomEcg {
       if (conceptNameCodeSequence !== undefined && Array.isArray(conceptNameCodeSequence) && conceptNameCodeSequence.length !== 0) {
         conceptNameCodeSequence.forEach(conceptNameCodeSequenceItem => {
           //Delete null character CodeMeaning, transform to Uppercase & normalize
-          let cleanedCodeMeaning = conceptNameCodeSequenceItem.CodeMeaning.replace(/\u0000/g, '');
+          let cleanedCodeMeaning = (conceptNameCodeSequenceItem.CodeMeaning || '').replace(/\u0000/g, '');
           cleanedCodeMeaning = this._normalizeCodeMeaning(cleanedCodeMeaning);
           //Search constant data:
           const keyUnitInfo = KEY_UNIT_INFO.find(i => i.key === cleanedCodeMeaning);
           //Load data:
+          let numericValue = waveformAnnotationSequenceItem.NumericValue;
+          //Since version 1 dcmjs returns it as an array, although it only has one value:
+          if (Array.isArray(numericValue) && numericValue.length <= 1) {
+            numericValue = numericValue[0];
+          }
           if (
-            waveformAnnotationSequenceItem.NumericValue !== undefined &&
-            waveformAnnotationSequenceItem.NumericValue !== '' &&
-            keyUnitInfo !== undefined
+            numericValue !== undefined &&
+            numericValue !== null &&
+            numericValue !== '' &&
+            keyUnitInfo !== undefined &&
+            !this._isNotMeasured(numericValue, keyUnitInfo.unit)
           ) {
             info.push({
               key: cleanedCodeMeaning,
-              value: waveformAnnotationSequenceItem.NumericValue,
+              value: numericValue,
               unit: keyUnitInfo.unit
             });
           }
@@ -708,10 +735,10 @@ class DicomEcg {
     });
     //RR INTEVAL TO VRATE - BPM:
     const rrInterval = info.find(i => i.key === 'RR INTERVAL');
-    if (!info.find(i => i.key === 'VRATE') && rrInterval) {
+    if (!info.find(i => i.key === 'VRATE') && rrInterval && rrInterval.value > 0) {
       info.push({
         key: 'VRATE',
-        value: Math.trunc(((60.0 / waveform.duration) * waveform.samples) / rrInterval.value),
+        value: Math.round(60000 / rrInterval.value), //RR is in ms.
         unit: 'BPM'
       });
     }
@@ -732,12 +759,17 @@ class DicomEcg {
     }
     const annotations = [];
     waveformAnnotationSequence.forEach(waveformAnnotationSequenceItem => {
-      if (waveformAnnotationSequenceItem.UnformattedTextValue !== undefined) {
+      if (waveformAnnotationSequenceItem.UnformattedTextValue != undefined) {
         annotations.push(waveformAnnotationSequenceItem.UnformattedTextValue);
       }
     });
 
     return annotations;
+  }
+
+  // Helper: values that the devices write when there is no measurement, 0 ms or an axis out of the circle (999 degrees)
+  private _isNotMeasured(value: any, unit: string): boolean {
+    return (unit === 'ms' && Number(value) <= 0) || (unit === '°' && Math.abs(Number(value)) > 360);
   }
 
   // Helper: normalize CodeMeaning synonyms to internal KEY_UNIT_INFO keys

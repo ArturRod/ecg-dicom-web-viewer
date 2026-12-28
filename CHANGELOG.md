@@ -3,6 +3,44 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 s.
+## [2.1.5](https://github.com/ArturRod/ecg-dicom-web-viewer) (2026-12-28)
+
+**Note:** IMPORTANT - Fix the drawing scale. All previous versions drew the amplitude and the time with a wrong scale. Do not take measurements on ECGs drawn with versions earlier than 2.1.5.
+Amplitude: the signal was multiplied by the vertical position of its row, so each lead had a different scale (from 5 px to 58 px per mV in the same view). Now 1 mV measures the same in all leads: 10 squares (60 px) at 10mm/mV.
+Time: the horizontal advance depended on the number of samples of the file (1 second measured 96 px at 240 Hz and 200 px at 500 Hz). Now 1 second always measures 25 squares (150 px) at 25mm/s, for any sampling frequency and duration.
+With the correct scale fewer seconds may fit in each column. The trace is not shrunk to fit.
+Each row is now at least 190 px high (MIN_ROW_HEIGHT), so that high voltage leads are not cut or overlapped on low height screens. If the rows do not fit, the canvas has vertical scroll.
+
+Signal reading (ReadECG):
+Channel Baseline (003A,0213) is now added after applying the sensitivity, since the DICOM standard defines it in Channel Sensitivity Units.
+Channel Sensitivity is applied even if the correction factor is missing.
+Units are converted to mV channel by channel, accepting both micro signs (U+00B5 and U+03BC) and padded values.
+Microvolts labelled as mV are detected from a calibrated sensitivity of 1 or more, before 1 and 10 were read 1000 times higher.
+
+Leads:
+Each signal is now drawn with its own name. If the channels of the file were not in the usual order (I, II, III, aVR, aVL, aVF, V1-V6), or their names were in capital letters (AVR, AVL, AVF), previous versions could draw a lead with the name of another one.
+An unknown lead no longer stops the drawing of the others, the view shows LEADS NOT DRAWN.
+
+Filter:
+The view no longer applies the 40Hz low pass filter, it lowered the QRS peaks between 9% and 14% in the example file. It is still available in ReadECG with applyLowPassFilter.
+
+Other improvements:
+The SEX field of the header was always empty, it now reads PatientSex (0010,0040).
+SPEED and AMPLITUDE of the header now follow the TIME, AMPLITUDE and RESET buttons.
+VRATE calculated from the RR interval was wrong, RR is in ms and not in samples.
+Values equal to 0 (for example an axis of 0 degrees) are now shown in the header. Values without measurement (0 ms or an axis of 999 degrees) are hidden.
+If the ECG cannot be read the view shows the reason, before it was empty or kept the previous ECG. loadCanvas() still throws the error.
+Zoom out to 100% now redraws the view.
+Dragging no longer accumulates mouse listeners, which made the view slower after each drag.
+Several views in the same page are now independent (buttons, texts and pan).
+With SPLINE.enable = false the samples are joined with a continuous line.
+Faster drawing: the spline only calculates the points that can be seen, SPLINE.numOfSegments is now the maximum, and each lead is a single line.
+Update packages. dcmjs from ^0.37.0 to ^1.1.1, the errors with the new versions are fixed (sequences with one item are no longer arrays). In ReadECG.elements some values keep the new dcmjs format, for example PatientName is an object. TypeScript 7, ts-loader 10 and webpack-cli 8 require Node 22.18 or higher to build.
+The code is compiled to ES2020 instead of ES5 and dcmjs 1 uses ES2021, so a browser from 2021 or later is needed.
+Update the GitHub actions of the CodeQL analysis (checkout v7, codeql-action v4).
+Add automatic scale tests (npm test, no new dependencies).
+Rewrite the README with the scale, the options, the requirements and the known messages.
+
 ## [2.1.4](https://github.com/ArturRod/ecg-dicom-web-viewer) (2025-11-06)
 
 **Note:** Issues identified:

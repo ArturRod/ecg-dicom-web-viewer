@@ -32,13 +32,19 @@ class DicomECGViewer {
     let opts = {
       speed: 25, //Default
       amplitude: 10, //Defualt
-      applyLowPassFilter: true
+      applyLowPassFilter: false //The 40Hz filter lowers the QRS peaks around 12%, do not use it to measure.
     };
-    let readECG = new ReadECG(this.dataDICOMarrayBuffer, '', opts);
+    let readECG, waveform, waveinformation;
+    try {
+      readECG = new ReadECG(this.dataDICOMarrayBuffer, '', opts);
+      waveform = readECG.getWaveform();
+      waveinformation = readECG.getInfo();
+    } catch (error) {
+      this.showError(error);
+      throw error; //As always, for the projects that control it.
+    }
     //Correct data:
     if (readECG != null) {
-      let waveform = readECG.getWaveform();
-      let waveinformation = readECG.getInfo();
       //Load canvas structure:
       if (waveform != null && waveinformation != null) {
         //Read wave information disponibility:
@@ -46,7 +52,7 @@ class DicomECGViewer {
         let informationPatient = {
           //Study Information:
           Name: readECG.elements.PatientName || '',
-          Sex: readECG.elements.Sex || '',
+          Sex: readECG.elements.PatientSex || '',
           Size: readECG.elements.PatientSize || '',
           Id: readECG.elements.PatientID || '',
           Age: readECG.elements.PatientAge || '',
@@ -58,14 +64,14 @@ class DicomECGViewer {
         //Read information Wave:
         let informationWave = {};
         waveinformation.forEach(item => {
-          informationWave[item.key] = `${item.value || ''} ${item.unit}`;
+          informationWave[item.key] = `${item.value ?? ''} ${item.unit}`;
         });
 
         //Load information:
         this.loadCanvasDOM(informationPatient, informationWave);
 
         //Draw ECG:
-        let ecgCanvas = new DrawECGCanvas(this.idView + this.nameView, waveform);
+        let ecgCanvas = new DrawECGCanvas(this.idView + this.nameView, waveform, this.idView);
         //SOP CLASS UID COMPATIBLE:
         if (SOP_CLASS_UIDS.includes(readECG.elements.SOPClassUID)) {
           ecgCanvas.draw();
@@ -75,6 +81,17 @@ class DicomECGViewer {
       }
     } else {
       alert('ECG NO COMPATIBLE');
+    }
+  }
+
+  /**
+   * Show in the view why the ECG cannot be opened. It also removes the previous ECG, which could be from another patient.
+   */
+  private showError(error) {
+    let view = document.getElementById(this.idView);
+    if (view) {
+      view.innerHTML = '<div class="ecgError"></div>';
+      view.querySelector('.ecgError').textContent = 'THIS ECG CANNOT BE DISPLAYED: ' + ((error && error.message) || error);
     }
   }
 
@@ -88,7 +105,9 @@ class DicomECGViewer {
       const key = KEY_UNIT_INFO[i].key;
       const value = informationWave[key];
       if (value !== undefined) {
-        html += `<div class="divTableCell">${key}: <i>${value}</i></div>`;
+        //SPEED and AMPLITUDE change with the buttons:
+        const id = key === 'SPEED' || key === 'AMPLITUDE' ? ` id="info${key}"` : '';
+        html += `<div class="divTableCell">${key}: <i${id}>${value}</i></div>`;
         count += 1;
         //If it has 8 elements we create a new divTableRow
         if (count == 8) {
@@ -159,17 +178,19 @@ class DicomECGViewer {
         '</div>' +
         '</div>' +
         '<div class="ecgCanvasWrapper">' +
+        '<div class="ecgCanvasScroll">' +
         '<canvas id="' +
         this.idView +
         this.nameView +
         '" class="ecgCanvas" style="border-top: 2px solid #000000;"></canvas>' +
-        '<div id="zoomButons">' +
-        '<button id="plus">+</button>' +
-        '<button id="minus">-</button>' +
-        '</div>' +
         '<div id="contextMenu" class="context-menu">' +
         '<button class="context-menu-item" id="contextCenter">Center</button>' +
         '<button class="context-menu-item" id="contextReset">Reset</button>' +
+        '</div>' +
+        '</div>' +
+        '<div id="zoomButons">' +
+        '<button id="plus">+</button>' +
+        '<button id="minus">-</button>' +
         '</div>' +
         '</div>'
     );

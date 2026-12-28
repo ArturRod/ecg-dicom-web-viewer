@@ -3,6 +3,7 @@
  */
 class GenericCanvas {
   public id_canvas: string;
+  public root: HTMLElement; //View that contains this canvas and its buttons.
   public dataMg: any;
   //Canvas ECG:
   public canvas: HTMLCanvasElement;
@@ -19,6 +20,7 @@ class GenericCanvas {
     //ROWS and COLUMNS canvas separation I, II, III, aVR, aVL, aVF, V1, V2, V3, V4, V5, V6
     ROWS: 6,
     COLUMNS: 2,
+    MIN_ROW_HEIGHT: 190, //Minimum height of each row in pixels, so that at 10mm/mV the leads are not cut or overlapped. If they do not fit there is vertical scroll.
     columnsText: [
       ["I", "II", "III", "aVR", "aVL", "aVF"], //Colum 1
       ["V1", "V2", "V3", "V4", "V5", "V6"],    //Colum 2
@@ -40,12 +42,14 @@ class GenericCanvas {
    * Constructor.
    * @param id_canvas ID Canvas view.
    * @param dataMg data Dicom.
+   * @param id_view ID of the view that contains the canvas.
    */
-  constructor(id_canvas: string, dataMg: any) {
+  constructor(id_canvas: string, dataMg: any, id_view: string) {
+    this.root = document.getElementById(id_view);
     this.dataMg = dataMg;
 
     //Canvas ECG:
-    this.canvas = <HTMLCanvasElement> document.getElementById(id_canvas);
+    this.canvas = <HTMLCanvasElement> this.root.querySelector('canvas');
     this.ctx = this.canvas.getContext("2d");
 
     //Adjusts line thickness based on screen resolution:
@@ -57,9 +61,12 @@ class GenericCanvas {
     this.configuration.BLOCK_WIDTH /= pxPerMm;  // ≈ 0.53 px a DPR = 1
 
     //Canvas resize:
-    let restHeight = document.getElementById('divTableBody').clientHeight + document.getElementById('toolsECG').clientHeight;
+    let restHeight = this.byId('divTableBody').clientHeight + this.byId('toolsECG').clientHeight;
     this.canvas.width = window.innerWidth;
-    this.canvas.height = window.innerHeight - restHeight; //Rest height information and buttons.
+    this.canvas.height = Math.max(window.innerHeight - restHeight, this.configuration.MIN_ROW_HEIGHT * this.configuration.ROWS); //Rest height information and buttons.
+    //Only the canvas scrolls, the information and the buttons are always visible:
+    let scroll = <HTMLElement> this.root.querySelector('.ecgCanvasScroll');
+    scroll.style.maxHeight = `max(${this.configuration.MIN_ROW_HEIGHT}px, calc(100vh - ${restHeight}px))`;
     this.canvas.style.width = "100%";
     this.canvas.style.height = "85%"; //Aprox infoECG 15%
 
@@ -73,6 +80,14 @@ class GenericCanvas {
     this.configuration.FREQUENCY = dataMg.samplingFrequency;
   }
   
+  /**
+   * Search an element only inside this view, since several views in the same page repeat the ids.
+   * @param id element id.
+   */
+  public byId(id: string): HTMLElement {
+    return this.root.querySelector('#' + id);
+  }
+
   /**
    * Draw a line from point (x1, y1) to point (x2, y2)
    * @param x1 moveTo(x1).

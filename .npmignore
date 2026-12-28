@@ -1,6 +1,7 @@
 ## All Non-Dist Firectories
 src/
 example/
+test/
 .webpack/
 .github/
 

@@ -37,6 +37,15 @@
   padding: 10px;
 }
 
+.ecgError {
+  padding: 20px;
+  background: #f9f8f2;
+  border: 2px solid #b00020;
+  color: #b00020;
+  font-size: 16px;
+  font-weight: 700;
+}
+
 /** Buttons **/
 #toolsECG {
   background: #f9f8f2;
@@ -86,8 +95,15 @@
 }
 .ecgCanvasWrapper #zoomButons {
   top: 10px !important; /* place at top inside wrapper */
-  right: 10px;
+  right: 25px; /* next to the scroll bar */
   bottom: auto; /* unset bottom positioning */
+}
+/* Vertical scroll of the canvas, max-height is set in GenericCanvas */
+.ecgCanvasScroll {
+  position: relative;
+  width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .ecgCanvas {
   display: block;

@@ -1,23 +1,6 @@
 import { SPLINE } from '../constants/Constants';
 import GenericCanvas from './GenericCanvas';
 
-//Global variable for pan and drag:
-//The global variable is necessary since we have to remove an event listener that we call from 2 places in the same class.
-var pan = {
-  start: {
-    x: null,
-    y: null
-  },
-  offset: {
-    x: 0,
-    y: 0
-  },
-  globaloffset: {
-    x: 0,
-    y: 0
-  }
-};
-
 /**
  * Draw grid canvas template.
  */
@@ -26,16 +9,11 @@ class DrawECGCanvas extends GenericCanvas {
   private changeValues = 0.05; //Value of change up down, left o right graph.
   private scale = 1;
   private scaleFactor = 0.8;
+  //Pan and drag, each view has its own:
+  private pan = { start: { x: null, y: null }, offset: { x: 0, y: 0 }, globaloffset: { x: 0, y: 0 } };
 
-  constructor(id_canvas: string, dataMg: any) {
-    super(id_canvas, dataMg);
-    //Reset values pan:
-    pan.start.x = null;
-    pan.start.y = null;
-    pan.offset.x = 0;
-    pan.offset.y = 0;
-    pan.globaloffset.x = 0;
-    pan.globaloffset.y = 0;
+  constructor(id_canvas: string, dataMg: any, id_view: string) {
+    super(id_canvas, dataMg, id_view);
     //Event buttons:
     this.buttonsEvents();
   }
@@ -55,7 +33,7 @@ class DrawECGCanvas extends GenericCanvas {
     this.ctx.scale(this.scale, this.scale);
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     //Pan:
-    this.ctx.translate(pan.offset.x, pan.offset.y);
+    this.ctx.translate(this.pan.offset.x, this.pan.offset.y);
     //Draw:
     this.drawGrid();
     if (!this.drawECG()) {
@@ -76,29 +54,29 @@ class DrawECGCanvas extends GenericCanvas {
    */
   private buttonsEvents() {
     //AMPLITUDE mm/mV:
-    let buttonAmUp = document.getElementById('amplitudeUp');
+    let buttonAmUp = this.byId('amplitudeUp');
     buttonAmUp.addEventListener('click', () => this.changeAmplitude(true));
-    let buttonAmDown = document.getElementById('amplitudeDown');
+    let buttonAmDown = this.byId('amplitudeDown');
     buttonAmDown.addEventListener('click', () => this.changeAmplitude(false));
 
     //TEMPO mm/s
-    let buttonTempoUp = document.getElementById('timeLeft');
+    let buttonTempoUp = this.byId('timeLeft');
     buttonTempoUp.addEventListener('click', () => this.changeTempo(true));
-    let buttonTempoDown = document.getElementById('timeRight');
+    let buttonTempoDown = this.byId('timeRight');
     buttonTempoDown.addEventListener('click', () => this.changeTempo(false));
 
     //Zoom:
-    let buttonZoomMax = document.getElementById('plus');
+    let buttonZoomMax = this.byId('plus');
     buttonZoomMax.addEventListener('click', () => this.changeZoom(false));
-    let buttonZoomMin = document.getElementById('minus');
+    let buttonZoomMin = this.byId('minus');
     buttonZoomMin.addEventListener('click', () => this.changeZoom(true));
 
     //Reset:
-    let buttonReset = document.getElementById('resetButton');
+    let buttonReset = this.byId('resetButton');
     buttonReset.addEventListener('click', () => this.resetView());
 
     //Center:
-    let buttonCenter = document.getElementById('centerButton');
+    let buttonCenter = this.byId('centerButton');
     buttonCenter.addEventListener('click', () => this.centerView());
 
     //Drag/Pan:
@@ -110,13 +88,13 @@ class DrawECGCanvas extends GenericCanvas {
     this.canvas.addEventListener('contextmenu', e => this.showContextMenu(e));
 
     //Context Menu Items:
-    let contextCenter = document.getElementById('contextCenter');
+    let contextCenter = this.byId('contextCenter');
     contextCenter.addEventListener('click', () => {
       this.centerView();
       this.hideContextMenu();
     });
 
-    let contextReset = document.getElementById('contextReset');
+    let contextReset = this.byId('contextReset');
     contextReset.addEventListener('click', () => {
       this.resetView();
       this.hideContextMenu();
@@ -131,10 +109,9 @@ class DrawECGCanvas extends GenericCanvas {
    * @param e event.
    */
   private startPan(e) {
-    this.canvas.addEventListener('mousemove', this.trackMouse);
-    this.canvas.addEventListener('mousemove', () => this.draw());
-    pan.start.x = e.clientX;
-    pan.start.y = e.clientY;
+    this.canvas.addEventListener('mousemove', this.trackMouse); //The same function is not added twice.
+    this.pan.start.x = e.clientX;
+    this.pan.start.y = e.clientY;
   }
 
   /**
@@ -142,22 +119,23 @@ class DrawECGCanvas extends GenericCanvas {
    */
   private endPan() {
     this.canvas.removeEventListener('mousemove', this.trackMouse);
-    pan.start.x = null;
-    pan.start.y = null;
-    pan.globaloffset.x = pan.offset.x;
-    pan.globaloffset.y = pan.offset.y;
+    this.pan.start.x = null;
+    this.pan.start.y = null;
+    this.pan.globaloffset.x = this.pan.offset.x;
+    this.pan.globaloffset.y = this.pan.offset.y;
   }
 
   /**
-   * Track mose x & y.
+   * Track mose x & y and redraw. Arrow function, so that endPan() can remove it.
    * @param e event.
    */
-  private trackMouse(e) {
-    var offsetX = e.clientX - pan.start.x;
-    var offsetY = e.clientY - pan.start.y;
-    pan.offset.x = pan.globaloffset.x + offsetX;
-    pan.offset.y = pan.globaloffset.y + offsetY;
-  }
+  private trackMouse = e => {
+    var offsetX = e.clientX - this.pan.start.x;
+    var offsetY = e.clientY - this.pan.start.y;
+    this.pan.offset.x = this.pan.globaloffset.x + offsetX;
+    this.pan.offset.y = this.pan.globaloffset.y + offsetY;
+    this.draw();
+  };
 
   /**
    * Change zoom, scale canvas, and adjust line stroke.
@@ -179,9 +157,8 @@ class DrawECGCanvas extends GenericCanvas {
     //Max undefinded and min zoom = zoom base:
     if (this.scale <= 1) {
       this.scale = 1;
-    } else {
-      this.draw();
     }
+    this.draw();
   }
 
   /**
@@ -203,8 +180,9 @@ class DrawECGCanvas extends GenericCanvas {
       this.draw();
 
       //Update text:
-      let text = document.getElementById('textAmplitude');
+      let text = this.byId('textAmplitude');
       text.innerText = ' ' + Math.round(ampli * 100) + 'mm/mV ';
+      this.updateHeader();
     }
   }
 
@@ -227,8 +205,23 @@ class DrawECGCanvas extends GenericCanvas {
       this.draw();
 
       //Update text:
-      let text = document.getElementById('textTime');
+      let text = this.byId('textTime');
       text.innerText = ' ' + Math.round(time * 100) + 'mm/s ';
+      this.updateHeader();
+    }
+  }
+
+  /**
+   * Update SPEED and AMPLITUDE of the header, they only exist if they are in KEY_UNIT_INFO.
+   */
+  private updateHeader() {
+    let speed = this.byId('infoSPEED');
+    if (speed) {
+      speed.innerText = Math.round(this.configuration.TIME * 100) + ' mm/sec';
+    }
+    let amplitude = this.byId('infoAMPLITUDE');
+    if (amplitude) {
+      amplitude.innerText = Math.round(this.configuration.AMPLITUDE * 100) + ' mm/mV';
     }
   }
 
@@ -240,12 +233,12 @@ class DrawECGCanvas extends GenericCanvas {
     this.scale = 1;
 
     // Reset pan/offset to center
-    pan.start.x = null;
-    pan.start.y = null;
-    pan.offset.x = 0;
-    pan.offset.y = 0;
-    pan.globaloffset.x = 0;
-    pan.globaloffset.y = 0;
+    this.pan.start.x = null;
+    this.pan.start.y = null;
+    this.pan.offset.x = 0;
+    this.pan.offset.y = 0;
+    this.pan.globaloffset.x = 0;
+    this.pan.globaloffset.y = 0;
 
     // Reset amplitude to default (10mm/mV)
     this.amplitude = 0.1;
@@ -257,11 +250,12 @@ class DrawECGCanvas extends GenericCanvas {
     this.configuration.CURVE_WIDTH = 1.5;
 
     // Update UI text displays
-    let textAmplitude = document.getElementById('textAmplitude');
+    let textAmplitude = this.byId('textAmplitude');
     textAmplitude.innerText = ' ' + Math.round(0.1 * 100) + 'mm/mV ';
 
-    let textTime = document.getElementById('textTime');
+    let textTime = this.byId('textTime');
     textTime.innerText = ' ' + Math.round(0.25 * 100) + 'mm/s ';
+    this.updateHeader();
 
     // Redraw the canvas
     this.draw();
@@ -272,12 +266,12 @@ class DrawECGCanvas extends GenericCanvas {
    */
   private centerView() {
     // Reset pan/offset to center the view
-    pan.start.x = null;
-    pan.start.y = null;
-    pan.offset.x = 0;
-    pan.offset.y = 0;
-    pan.globaloffset.x = 0;
-    pan.globaloffset.y = 0;
+    this.pan.start.x = null;
+    this.pan.start.y = null;
+    this.pan.offset.x = 0;
+    this.pan.offset.y = 0;
+    this.pan.globaloffset.x = 0;
+    this.pan.globaloffset.y = 0;
 
     // Redraw the canvas
     this.draw();
@@ -289,7 +283,7 @@ class DrawECGCanvas extends GenericCanvas {
   private showContextMenu(e) {
     e.preventDefault();
 
-    const contextMenu = document.getElementById('contextMenu');
+    const contextMenu = this.byId('contextMenu');
     const rect = this.canvas.getBoundingClientRect();
 
     // Position the context menu at the mouse position
@@ -302,7 +296,7 @@ class DrawECGCanvas extends GenericCanvas {
    * Hide context menu
    */
   private hideContextMenu() {
-    const contextMenu = document.getElementById('contextMenu');
+    const contextMenu = this.byId('contextMenu');
     if (contextMenu) {
       contextMenu.style.display = 'none';
     }
@@ -391,29 +385,24 @@ class DrawECGCanvas extends GenericCanvas {
    * Draw lines.
    */
   private drawECG() {
+    //Scale, the same for all leads and any sampling frequency. Each square of the grid is 1 mm = cellSize px:
+    let pxPerMv = this.configuration.AMPLITUDE * 100 * this.cellSize; //AMPLITUDE 0.10 = 10mm/mV
+    let pxPerSample = (this.configuration.TIME * 100 * this.cellSize) / this.dataMg.samplingFrequency; //TIME 0.25 = 25mm/s
+    let notDrawn = [];
+
     //CHANNELS:
     for (let ileads = 0; ileads < this.dataMg.leads.length; ileads++) {
+      let lead = this.dataMg.leads[ileads];
       //Read position to start draw:
-      let objPosition: any;
-      objPosition = this.ReadObjPosition(ileads);
-      //There is no correct information.
+      let objPosition = this.ReadObjPosition(ileads);
+      //Lead without a place in the view, the others are still drawn:
       if (objPosition == null) {
-        return false; //No draw, show error mensaje.
+        notDrawn.push(lead.source || '?');
+        continue;
       }
-      //Variables:
-      let data = [];
-      let points = [];
-      let time = 0;
-      let i = 0;
       //Reference to draw:
       let startY = objPosition.height;
       let startX = objPosition.width + this.margin; //Margin left and right to draw:
-      let latestPosition = startY;
-
-      //Load data:
-      this.dataMg.leads[ileads].signal.forEach(element => {
-        data.push(element);
-      });
 
       //Colum calculator margins left and right:
       let space = this.canvas.width / 2 - (startX + this.margin);
@@ -421,102 +410,102 @@ class DrawECGCanvas extends GenericCanvas {
         space = this.canvas.width / 2 - (this.margin + 10);
       }
 
+      //Position of each sample that fits in the column:
+      let points = [];
+      for (let i = 0; i < lead.signal.length && i * pxPerSample < space; i++) {
+        points.push(startX + i * pxPerSample, startY - lead.signal[i] * pxPerMv);
+      }
+
       //Line options:
       this.ctx.lineWidth = this.configuration.CURVE_WIDTH;
       this.ctx.lineCap = 'round';
+      this.ctx.lineJoin = 'round';
 
-      //Draw line:
-      while (i < data.length && time < space) {
-        //10mV/s:
-        let point = data[i] * objPosition.height * this.configuration.AMPLITUDE; //Rescalate. 10mV/s Each square is 1 mm.
-        //Use spline true o false:
-        if (SPLINE.enable) {
-          //Add points:
-          points.push(startX + time, startY - point);
-        } else {
-          //Draw line:
-          this.ctx.beginPath();
-          this.drawLine(startX + time, latestPosition, startX + time, startY - point);
-          this.ctx.stroke();
-
-          //Positions:
-          latestPosition = startY - point;
-        }
-
-        //Duration / time / 100
-        //25mm/s Each square is 1 mm
-        time += this.dataMg.duration / this.configuration.TIME / 100;
-        i++;
-      }
-      //Sline true:
+      //Use spline true o false:
       if (SPLINE.enable) {
-        //Draw Sline:
         this.DrawSpline(points);
+      } else {
+        this.DrawLines(points);
       }
     }
+    //Warn in the view, a lead must not be missing without notice:
+    if (notDrawn.length > 0) {
+      this.ctx.font = 'bold 14px Arial';
+      this.ctx.fillText('LEADS NOT DRAWN: ' + notDrawn.join(', '), 10, this.canvas.height - 10);
+    }
+    let drawn = this.dataMg.leads.length > notDrawn.length;
     //Clear data:
     this.positionsDraw = null;
-    return true; //Draw nice.
+    return drawn;
   }
 
-  //Draws smooth, continuous curve used in mathematics and computer graphics to interpolate or smooth data.
-  //Draw the spline on the canvas.
-  private DrawSpline(points) {
-    //Calculate the points of the cardinal spline:
-    let splinePoints = this.GetCurvePoints(points);
-    //Draw:
+  //Join the samples with straight lines, in a single path.
+  private DrawLines(points) {
     this.ctx.beginPath();
-    this.ctx.moveTo(splinePoints[0], splinePoints[1]);
-    for (let i = 2; i < splinePoints.length - 1; i += 2) {
-      this.ctx.lineTo(splinePoints[i], splinePoints[i + 1]);
+    this.ctx.moveTo(points[0], points[1]);
+    for (let i = 2; i < points.length; i += 2) {
+      this.ctx.lineTo(points[i], points[i + 1]);
     }
     this.ctx.stroke();
   }
 
-  //Calculate the points of the cardinal spline, tension of spline. Number of segments between each pair of points (16 by default).
-  private GetCurvePoints(points) {
-    let result = [];
-
-    //If there are less than 4 points (8 coordinates), return the original points.
+  //Draws smooth, continuous curve used in mathematics and computer graphics to interpolate or smooth data.
+  //Cardinal spline, it goes exactly through every sample. SPLINE.numOfSegments is the maximum number of lines between two samples:
+  //only the ones that can be seen are calculated, one for each half pixel.
+  private DrawSpline(points) {
+    //If there are less than 4 points (8 coordinates), draw the original points.
     if (points.length < 8) {
-      return points;
+      this.DrawLines(points);
+      return;
     }
+    let last = points.length - 2;
+    let maxSegments = Math.max(1, Math.floor(SPLINE.numOfSegments));
 
-    //Add duplicate checkpoints to the beginning and end:
-    points = [points[0], points[1], ...points, points[points.length - 2], points[points.length - 1]];
-
-    //Add duplicate control points to the beginning and end of the array to handle the edges of the spline:
-    for (let i = 2; i < points.length - 4; i += 2) {
-      //Divides the segment between two points into number segments.
-      for (let t = 0; t <= SPLINE.numOfSegments; t++) {
-        //Tensors in the x and y direction:
-        let t1x = (points[i + 2] - points[i - 2]) * SPLINE.tension;
-        let t2x = (points[i + 4] - points[i]) * SPLINE.tension;
-        let t1y = (points[i + 3] - points[i - 1]) * SPLINE.tension;
-        let t2y = (points[i + 5] - points[i + 1]) * SPLINE.tension;
+    this.ctx.beginPath();
+    this.ctx.moveTo(points[0], points[1]);
+    for (let i = 0; i < last; i += 2) {
+      //Previous and next samples, the first and last ones are repeated at the edges:
+      let prev = Math.max(i - 2, 0);
+      let next = Math.min(i + 4, last);
+      let x1 = points[i];
+      let y1 = points[i + 1];
+      let x2 = points[i + 2];
+      let y2 = points[i + 3];
+      //Tensors in the x and y direction:
+      let t1x = (x2 - points[prev]) * SPLINE.tension;
+      let t2x = (points[next] - x1) * SPLINE.tension;
+      let t1y = (y2 - points[prev + 1]) * SPLINE.tension;
+      let t2y = (points[next + 1] - y1) * SPLINE.tension;
+      //Divides the segment between two points:
+      let length = Math.max(Math.abs(x2 - x1) + Math.abs(y2 - y1), Math.abs(t1x) + Math.abs(t1y), Math.abs(t2x) + Math.abs(t2y));
+      let segments = Math.min(maxSegments, Math.max(1, Math.ceil(length * this.scale * 2)));
+      for (let t = 1; t < segments; t++) {
         //Powers of st:
-        let st = t / SPLINE.numOfSegments;
-        let pow2 = Math.pow(st, 2);
-        let pow3 = Math.pow(st, 3);
+        let st = t / segments;
+        let pow2 = st * st;
+        let pow3 = pow2 * st;
         //Coefficients for cubic interpolation:
         let c1 = 2 * pow3 - 3 * pow2 + 1;
         let c2 = -(2 * pow3) + 3 * pow2;
         let c3 = pow3 - 2 * pow2 + st;
         let c4 = pow3 - pow2;
-
-        //Calculate the new coordinates (x, y) for each segment using the coefficients and tensors:
-        result.push(c1 * points[i] + c2 * points[i + 2] + c3 * t1x + c4 * t2x, c1 * points[i + 1] + c2 * points[i + 3] + c3 * t1y + c4 * t2y);
+        this.ctx.lineTo(c1 * x1 + c2 * x2 + c3 * t1x + c4 * t2x, c1 * y1 + c2 * y2 + c3 * t1y + c4 * t2y);
       }
+      //The sample itself, exact:
+      this.ctx.lineTo(x2, y2);
     }
-    return result;
+    this.ctx.stroke();
   }
 
   //Read object position to start draw:
   private ReadObjPosition(position) {
-    let code = this.dataMg.channelDefinitionSequence[position].ChannelLabel; //Comes in correct format split === 1
+    let lead = this.dataMg.leads[position];
+    //The leads are sorted but the channels keep the order of the file, lead.channel relates them:
+    let channel = this.dataMg.channelDefinitionSequence[lead.channel ?? position];
+    let code = channel?.ChannelLabel; //Comes in correct format split === 1
     //No exist ChannelLabel code:
     if (code == undefined) {
-      let codeMeaning = this.dataMg.channelDefinitionSequence[position].ChannelSourceSequence[0].CodeMeaning;
+      let codeMeaning = channel?.ChannelSourceSequence?.[0]?.CodeMeaning;
       if (codeMeaning != undefined) {
         if (codeMeaning.split(' ').length === 1) {
           //Comes in correct format
@@ -525,8 +514,6 @@ class DrawECGCanvas extends GenericCanvas {
           //3 text + Bethoven:
           code = codeMeaning.split(' ')[1];
         }
-      } else {
-        return null; //There is no correct information.
       }
     } else {
       if (code.split(' ').length === 2 || code.split(' ').length === 3) {
@@ -538,17 +525,15 @@ class DrawECGCanvas extends GenericCanvas {
       }
     }
 
-    //Remove spaces: \u0000, \x00...
-    code = code.replace(/ /g, '');
-    code = code.replace('\0', '');
-    code = code.replace(/\0/g, '');
-
-    //Search position to draw:
-    let objPosition = this.positionsDraw.find(obj => {
-      return obj.name.toUpperCase() === code.toUpperCase(); //All mayus compare.
-    });
-
-    return objPosition;
+    //Search position to draw, first with the label and then with the channel source:
+    for (let name of [code, lead.source]) {
+      let clean = (name || '').replace(/[ \0]/g, '').toUpperCase(); //Remove spaces: \u0000, \x00... All mayus compare.
+      let objPosition = this.positionsDraw.find(obj => obj.name.toUpperCase() === clean);
+      if (objPosition) {
+        return objPosition;
+      }
+    }
+    return null; //There is no correct information.
   }
 
   //#endregion

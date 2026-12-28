@@ -2,7 +2,9 @@
   "compilerOptions": {
     "outDir": "./dist",
     "allowJs": true,
-    "target": "es5",
+    "target": "es2020",
+    "strict": false,
+    "noUncheckedSideEffectImports": false,
     "module": "commonjs",
     "sourceMap": true,
     "jsx": "react",
